@@ -1,0 +1,6 @@
+backups/
+previews/
+.commandcode/
+.netlify/
+node_modules/
+*.zip

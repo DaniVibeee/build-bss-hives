@@ -1,0 +1,22 @@
+/* Beequip add-on styles. Include after the site stylesheet when restoring. */
+
+.equip-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  max-height: 142px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.equip-tile {
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0a0f16;
+  padding: 2px;
+}
+
+.equip-tile img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.equip-tile:hover { border-color: var(--line-2); }
+.equip-tile.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(139, 92, 246, .4) inset; }

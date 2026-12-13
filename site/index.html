@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hive Combos - Bee Swarm Simulator Hive Builder</title>
+<meta name="description" content="Plan a Bee Swarm Simulator hive, auto-detect hive combos, and read per-bee stats, mutations and gifted hive bonuses.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/styles.css?v=20261213-11">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="tint-dark" color-interpolation-filters="sRGB">
+      <feFlood flood-color="rgb(20,20,23)" result="c"/>
+      <feComposite in="c" in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="tint-red" color-interpolation-filters="sRGB">
+      <feFlood flood-color="rgb(243,73,45)" result="c"/>
+      <feComposite in="c" in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="tint-blue" color-interpolation-filters="sRGB">
+      <feFlood flood-color="rgb(59,142,209)" result="c"/>
+      <feComposite in="c" in2="SourceAlpha" operator="in"/>
+    </filter>
+    <linearGradient id="plateGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#33291a"/>
+      <stop offset="1" stop-color="#271f12"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-hex" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,1 22,6.5 22,17.5 12,23 2,17.5 2,6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><polygon points="12,6 17,9 17,15 12,18 7,15 7,9" fill="currentColor" opacity=".75"/></svg>
+    <span class="brand-name">Hive Combos</span>
+    <span class="brand-sub">BSS hive builder</span>
+  </div>
+  <div class="topbar-actions">
+    <button class="btn btn-ghost" id="freePlaceBtn" type="button" aria-pressed="false" title="Place event bees and combo copies without limits">Free place</button>
+    <button class="btn btn-ghost" id="exportBtn" type="button" aria-haspopup="dialog">Export / import</button>
+    <button class="btn btn-secondary" id="pngBtn" type="button">Download image</button>
+  </div>
+</header>
+
+<main class="layout">
+
+  <aside class="panel panel-combos">
+    <div class="panel-head">
+      <h2>Hive combos</h2>
+      <span class="count" id="libraryCount"></span>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      <input class="input" id="comboSearch" type="text" placeholder="Search combo, bee or boost" autocomplete="off">
+    </div>
+    <p class="panel-note tight">Drag a combo onto the hive. Tap a tile for its stats and a Place button.</p>
+    <div class="combo-list" id="comboList"></div>
+  </aside>
+
+  <aside class="panel panel-bees">
+    <div class="panel-head">
+      <h2>Bees</h2>
+      <span class="count" id="beeCount"></span>
+    </div>
+    <p class="panel-note">Drag a bee onto the hive, or tap a bee then tap slots.</p>
+
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      <input class="input" id="beeSearch" type="text" placeholder="Search bees" autocomplete="off">
+    </div>
+
+    <div class="segmented segmented-wrap" id="rarityTabs"></div>
+
+    <div class="brush-row">
+      <label class="check"><input type="checkbox" id="giftedToggle"> Gifted</label>
+      <label class="level-field">Level
+        <span class="stepper">
+          <input class="input input-sm" id="levelInput" type="number" min="1" max="25" value="1" aria-label="Bee level">
+          <span class="stepper-btns">
+            <button type="button" data-brush-step="1" aria-label="Increase level"><svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 5 5 1 9 5"/></svg></button>
+            <button type="button" data-brush-step="-1" aria-label="Decrease level"><svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1 5 5 9 1"/></svg></button>
+          </span>
+        </span>
+      </label>
+    </div>
+
+    <div class="bee-grid" id="beeGrid"></div>
+  </aside>
+
+  <section class="center">
+
+    <div class="card hive-card">
+      <div class="toolbar">
+        <div class="slot-control">
+          <span class="slot-label">Slots</span>
+          <button type="button" id="slotsDown" aria-label="Remove a hive slot">−</button>
+          <input type="range" id="slotRange" min="25" max="50" step="1" value="50" aria-label="Hive slots">
+          <button type="button" id="slotsUp" aria-label="Add a hive slot">+</button>
+          <output id="slotValue" for="slotRange">50</output>
+        </div>
+        <div class="toolbar-spacer"></div>
+        <button class="btn btn-ghost btn-sm" id="eraserBtn" type="button" aria-pressed="false">Eraser</button>
+        <button class="btn btn-ghost btn-sm" id="giftAllBtn" type="button">Gift all</button>
+        <button class="btn btn-ghost btn-sm" id="levelAllBtn" type="button">Set all level</button>
+        <button class="btn btn-ghost btn-sm btn-danger" id="clearBtn" type="button">Clear</button>
+      </div>
+
+      <div class="hive-wrap" id="hiveWrap">
+        <svg id="hive" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hive grid"></svg>
+      </div>
+
+      <div class="hive-status">
+        <span id="hiveHint">Drag a combo in from the left, or place bees by hand.</span>
+        <span class="hive-counts" id="hiveCounts"></span>
+      </div>
+    </div>
+
+    <div class="card saves-card">
+      <div class="panel-head">
+        <h2>Saved hives</h2>
+        <span class="panel-note inline">Saved on this device.</span>
+      </div>
+      <div class="save-row">
+        <input class="input input-sm" id="saveName" type="text" placeholder="Hive name" maxlength="30">
+        <button class="btn btn-secondary btn-sm" id="saveBtn" type="button">Save</button>
+      </div>
+      <div class="save-list" id="saveList"></div>
+    </div>
+
+    <details class="card help-card">
+      <summary>How combos work here</summary>
+      <ul>
+        <li>A combo is detected the moment the hive contains its exact layout: the right bees in the right cells, with the same gifted flags.</li>
+        <li>Each combo can only count once per hive. Placing a second copy still drops its bees, but it will not be outlined a second time.</li>
+        <li>Event bees can only be placed once. If a combo contains an event bee that is already in the hive, the rest of the combo is placed without it and a popup explains why.</li>
+        <li>Free place (header button) lifts both limits: place any event bee as many times as you want, and every combo copy is detected, outlined and counted.</li>
+        <li>Every detected combo is outlined in its own colour. Outlines only run around the combo's outside.</li>
+        <li>A combo lands on the cell you point at (it only shifts when the shape would leave the hive). If that overlaps existing bees, even another combo's, those cells are replaced and the overlapped combo breaks; the preview marks them in amber.</li>
+        <li>Click a combo tile to expand its stats under the row. Drag the tile onto the hive, or hit Place and tap a cell.</li>
+        <li>Drag a bee to move just that bee. Moving any bee out of a combo breaks the combo.</li>
+        <li>Choose a bee in the Bees panel to outline, with a dashed purple hexagon, every cell in the hive that already holds it.</li>
+        <li>Right-click a bee to remove it, or hold the right button and drag across the hive to erase several, the same way the left button paints.</li>
+        <li>Click a bee in the hive to edit it in the Bee tab. Click the selected bee again, an empty cell, or the space around the hive to deselect it. Stats use the main bee in each slot; alternatives are shown but not counted.</li>
+        <li>Use the Slots control to pick any hive size from 25 to 50. Slots unlock in the official order: the bottom five rows first, then left to right upward. Lowering the count hides the slots above without deleting the bees in them.</li>
+        <li>Each bee shows its level on the left of the cell. The number takes the mutation's colour, or stays white when the bee has no mutation. Use the stepper arrows next to Level to change it; hold an arrow to keep stepping.</li>
+        <li>The dashed purple hexagon marks the bee currently open in the Bee tab. It is only a selection ring, not part of the hive.</li>
+      </ul>
+    </details>
+
+  </section>
+
+  <aside class="panel panel-right">
+    <div class="segmented segmented-tabs" id="sideTabs">
+      <button type="button" data-tab="bee" class="active">Bee</button>
+      <button type="button" data-tab="stats">Stats</button>
+      <button type="button" data-tab="bonuses">Bonuses</button>
+    </div>
+
+    <div class="tab-pane" id="beePane"><div id="beeBody"></div></div>
+    <div class="tab-pane" id="statsPane" hidden><div id="statsBody"></div></div>
+    <div class="tab-pane" id="bonusesPane" hidden><div id="bonusesBody"></div></div>
+  </aside>
+
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="ghost-label" id="ghostLabel"></div>
+<div class="discord-tag">Discord: stargamer1888</div>
+
+<div class="notice" id="notice" hidden>
+  <div class="notice-card" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <div class="notice-head">
+      <span class="notice-faces" id="noticeFaces"></span>
+      <h2 id="noticeTitle"></h2>
+    </div>
+    <p id="noticeText"></p>
+    <button class="btn btn-primary" id="noticeOk" type="button">Got it</button>
+  </div>
+</div>
+
+<div class="code-menu" id="codeMenu" hidden>
+  <div class="code-card" role="dialog" aria-modal="true" aria-labelledby="codeTitle">
+    <div class="code-head">
+      <h2 id="codeTitle">Export / import hive</h2>
+      <button type="button" class="icon-btn" id="codeClose" title="Close">×</button>
+    </div>
+    <p class="code-note">This code holds the whole hive: every bee, its level, gifted flag, mutation and slot. Copy it and send it to a friend.</p>
+    <label class="code-label" for="codeText">Hive code</label>
+    <textarea class="input code-text" id="codeText" rows="4" readonly spellcheck="false"></textarea>
+    <div class="code-row">
+      <button class="btn btn-secondary btn-sm" id="codeCopy" type="button">Copy code</button>
+      <span class="code-status" id="codeStatus"></span>
+    </div>
+    <div class="code-split"></div>
+    <label class="code-label" for="codePaste">Paste hive code</label>
+    <textarea class="input code-text" id="codePaste" rows="3" spellcheck="false" placeholder="Paste a friend's hive code here"></textarea>
+    <div class="code-row">
+      <button class="btn btn-secondary btn-sm" id="codePasteBtn" type="button">Paste</button>
+      <button class="btn btn-primary btn-sm" id="codeImport" type="button">Import</button>
+      <span class="code-hint">Paste fills the box; hit Import to load it.</span>
+    </div>
+  </div>
+</div>
+
+<div class="code-menu" id="exportMenu" hidden>
+  <div class="code-card" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="code-head">
+      <h2 id="exportTitle">Download image</h2>
+      <button type="button" class="icon-btn" id="exportClose" title="Close">×</button>
+    </div>
+    <p class="code-note">Choose what appears beside the hive. The site address is always added to the image.</p>
+    <label class="check export-check"><input type="checkbox" id="exportCounts" checked> Show bee counts</label>
+    <label class="check export-check"><input type="checkbox" id="exportCombos" checked> Show active combos</label>
+    <div class="export-row">
+      <button class="btn btn-primary btn-sm" id="exportGo" type="button">Download</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/data.js?v=20261213-5"></script>
+<script src="assets/stats-data.js?v=20261213-5"></script>
+<script src="assets/hive.js?v=20261213-7"></script>
+<script src="assets/stats.js?v=20261213-8"></script>
+<script src="assets/app.js?v=20261213-21"></script>
+</body>
+</html>
