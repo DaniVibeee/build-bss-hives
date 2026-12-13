@@ -1707,7 +1707,8 @@
     meta: '600 10.5px ' + EXPORT_FONT,
     effect: '400 11px ' + EXPORT_FONT
   };
-  var EXPORT_PANEL_W = 320;
+  var EXPORT_CARD_W = 300;
+  var EXPORT_CARD_GAP = 16;
   var EXPORT_PANEL_GAP = 16;
   var EXPORT_PAD = 16;
   var EXPORT_FOOTER_H = 26;
@@ -1761,48 +1762,37 @@
     });
   }
 
-  function exportDetailsLayout(ctx, groups, counts) {
-    var pad = EXPORT_PAD;
-    var textW = EXPORT_PANEL_W - pad * 2 - 16;
-    var y = pad + 26;
+  function exportComboLayout(ctx, groups) {
+    var textW = EXPORT_CARD_W - EXPORT_PAD * 2 - 16;
+    var y = EXPORT_PAD + 26;
     var rows = [];
-
-    function section(label, meta) {
-      rows.push({ kind: 'section', label: label, meta: meta, y: y, h: 20 });
-      y += 20;
-    }
-
-    if (groups.length) {
-      section('Active combos', groups.length + (groups.length === 1 ? ' combo' : ' combos'));
-      groups.forEach(function (group) {
-        var effects = [];
-        effectLines(group.combo).forEach(function (line) {
-          wrapText(ctx, line, textW, EXPORT_TEXT.effect).forEach(function (wrapped) {
-            effects.push(wrapped);
-          });
+    groups.forEach(function (group) {
+      var effects = [];
+      effectLines(group.combo).forEach(function (line) {
+        wrapText(ctx, line, textW, EXPORT_TEXT.effect).forEach(function (wrapped) {
+          effects.push(wrapped);
         });
-        var h = 27 + effects.length * 14.5;
-        rows.push({ kind: 'combo', group: group, effects: effects, y: y, h: h });
-        y += h + 12;
       });
-      y += 6;
-    }
-
-    if (counts.length) {
-      var bees = 0;
-      counts.forEach(function (row) { bees += row.count; });
-      section('Bees in hive', counts.length + ' types · ' + bees + ' bees');
-      counts.forEach(function (row) {
-        rows.push({ kind: 'bee', name: row.name, count: row.count, y: y, h: 18 });
-        y += 18;
-      });
-      y += 4;
-    }
-
-    return { rows: rows, height: Math.max(y + pad - 12, 66) };
+      var h = 27 + effects.length * 14.5;
+      rows.push({ group: group, effects: effects, y: y, h: h });
+      y += h + 12;
+    });
+    return { rows: rows, height: Math.max(y - 12 + EXPORT_PAD, 70) };
   }
 
-  function drawExportDetails(ctx, x, y, w, h, layout) {
+  function exportBeeLayout(counts) {
+    var y = EXPORT_PAD + 26;
+    var total = 0;
+    var rows = counts.map(function (row) {
+      total += row.count;
+      var item = { name: row.name, count: row.count, y: y };
+      y += 24;
+      return item;
+    });
+    return { rows: rows, total: total, height: Math.max(y - 8 + EXPORT_PAD, 70) };
+  }
+
+  function drawCardShell(ctx, x, y, w, h) {
     var grad = ctx.createLinearGradient(0, y, 0, y + h);
     grad.addColorStop(0, '#121a26');
     grad.addColorStop(1, '#0f1520');
@@ -1812,59 +1802,83 @@
     ctx.strokeStyle = '#202a3a';
     ctx.lineWidth = 2;
     ctx.stroke();
-
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
+  }
 
+  function drawCardTitle(ctx, x, y, w, title, meta) {
     ctx.font = EXPORT_TEXT.title;
     ctx.fillStyle = '#e9f0fc';
-    ctx.fillText('Hive details', x + EXPORT_PAD, y + EXPORT_PAD + 12);
+    ctx.fillText(title, x + EXPORT_PAD, y + EXPORT_PAD + 12);
+    ctx.font = EXPORT_TEXT.meta;
+    ctx.fillStyle = '#8b9ab3';
+    ctx.textAlign = 'right';
+    ctx.fillText(meta, x + w - EXPORT_PAD, y + EXPORT_PAD + 12);
+    ctx.textAlign = 'left';
+  }
+
+  function drawComboCard(ctx, x, y, w, h, layout) {
+    drawCardShell(ctx, x, y, w, h);
+    drawCardTitle(ctx, x, y, w, 'Active combos',
+      layout.rows.length + (layout.rows.length === 1 ? ' combo' : ' combos'));
 
     layout.rows.forEach(function (row) {
       var ry = y + row.y;
-      if (row.kind === 'section') {
-        ctx.font = EXPORT_TEXT.meta;
-        ctx.fillStyle = '#8795ac';
-        ctx.fillText(row.label.toUpperCase(), x + EXPORT_PAD, ry + 10);
-        ctx.textAlign = 'right';
-        ctx.fillText(row.meta, x + w - EXPORT_PAD, ry + 10);
-        ctx.textAlign = 'left';
-      } else if (row.kind === 'combo') {
-        var combo = row.group.combo;
-        var meta = combo.size + (combo.size === 1 ? ' bee' : ' bees') +
-          (row.group.count > 1 ? ' · ×' + row.group.count : '');
+      var combo = row.group.combo;
+      var meta = combo.size + (combo.size === 1 ? ' bee' : ' bees') +
+        (row.group.count > 1 ? ' · ×' + row.group.count : '');
 
-        ctx.beginPath();
-        ctx.arc(x + EXPORT_PAD + 4, ry + 6, 4, 0, Math.PI * 2);
-        ctx.fillStyle = H.brighten(combo.color, 0.15);
-        ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + EXPORT_PAD + 4, ry + 6, 4, 0, Math.PI * 2);
+      ctx.fillStyle = H.brighten(combo.color, 0.15);
+      ctx.fill();
 
-        ctx.font = EXPORT_TEXT.name;
-        ctx.fillStyle = '#e9f0fc';
-        ctx.fillText(combo.name, x + EXPORT_PAD + 16, ry + 10);
+      ctx.font = EXPORT_TEXT.name;
+      ctx.fillStyle = '#e9f0fc';
+      ctx.fillText(combo.name, x + EXPORT_PAD + 16, ry + 10);
 
-        ctx.font = EXPORT_TEXT.meta;
-        ctx.fillStyle = '#8b9ab3';
-        ctx.textAlign = 'right';
-        ctx.fillText(meta, x + w - EXPORT_PAD, ry + 10);
-        ctx.textAlign = 'left';
+      ctx.font = EXPORT_TEXT.meta;
+      ctx.fillStyle = '#8b9ab3';
+      ctx.textAlign = 'right';
+      ctx.fillText(meta, x + w - EXPORT_PAD, ry + 10);
+      ctx.textAlign = 'left';
 
-        ctx.font = EXPORT_TEXT.effect;
-        ctx.fillStyle = '#aeb9cc';
-        row.effects.forEach(function (line, j) {
-          ctx.fillText(line, x + EXPORT_PAD + 16, ry + 26 + j * 14.5);
-        });
-      } else {
-        ctx.font = EXPORT_TEXT.name;
-        ctx.fillStyle = '#dbe4f3';
-        ctx.fillText(row.name, x + EXPORT_PAD, ry + 10);
+      ctx.font = EXPORT_TEXT.effect;
+      ctx.fillStyle = '#aeb9cc';
+      row.effects.forEach(function (line, j) {
+        ctx.fillText(line, x + EXPORT_PAD + 16, ry + 26 + j * 14.5);
+      });
+    });
+  }
 
-        ctx.font = EXPORT_TEXT.meta;
-        ctx.fillStyle = '#8b9ab3';
-        ctx.textAlign = 'right';
-        ctx.fillText('×' + row.count, x + w - EXPORT_PAD, ry + 10);
-        ctx.textAlign = 'left';
-      }
+  function drawBeeCard(ctx, x, y, w, h, layout) {
+    drawCardShell(ctx, x, y, w, h);
+    drawCardTitle(ctx, x, y, w, 'Bees in hive',
+      layout.rows.length + ' types · ' + layout.total + ' bees');
+
+    layout.rows.forEach(function (row) {
+      var ry = y + row.y;
+      var icon = tintedFace(row.name);
+      var info = D.BEES[row.name];
+      var rarity = (info && D.RARITY_COLORS[info.rarity]) || '#d9dee3';
+
+      roundRect(ctx, x + EXPORT_PAD, ry, 20, 20, 6);
+      ctx.fillStyle = rarity;
+      ctx.fill();
+      ctx.strokeStyle = '#0b0f16';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      if (icon) ctx.drawImage(icon, x + EXPORT_PAD + 2, ry + 2, 16, 16);
+
+      ctx.font = EXPORT_TEXT.name;
+      ctx.fillStyle = '#e9f0fc';
+      ctx.fillText(row.name, x + EXPORT_PAD + 28, ry + 14);
+
+      ctx.font = EXPORT_TEXT.meta;
+      ctx.fillStyle = '#8b9ab3';
+      ctx.textAlign = 'right';
+      ctx.fillText('×' + row.count, x + w - EXPORT_PAD, ry + 14);
+      ctx.textAlign = 'left';
     });
   }
 
@@ -1875,15 +1889,17 @@
 
     var groups = opts.combos !== false ? exportComboGroups() : [];
     var counts = opts.counts ? exportBeeCounts() : [];
-    var hasPanel = groups.length > 0 || counts.length > 0;
-    var panelW = hasPanel ? EXPORT_PANEL_W : 0;
-    var panelGap = hasPanel ? EXPORT_PANEL_GAP : 0;
 
     var probe = document.createElement('canvas').getContext('2d');
-    var layout = hasPanel ? exportDetailsLayout(probe, groups, counts) : null;
+    var comboLayout = groups.length ? exportComboLayout(probe, groups) : null;
+    var beeLayout = counts.length ? exportBeeLayout(counts) : null;
+    var cards = (comboLayout ? 1 : 0) + (beeLayout ? 1 : 0);
+    var panelW = cards ? cards * EXPORT_CARD_W + (cards - 1) * EXPORT_CARD_GAP : 0;
+    var panelGap = cards ? EXPORT_PANEL_GAP : 0;
+    var contentH = Math.max(comboLayout ? comboLayout.height : 0, beeLayout ? beeLayout.height : 0);
 
     var width = b.w + panelGap + panelW;
-    var plateH = Math.max(b.h, layout ? layout.height : 0);
+    var plateH = Math.max(b.h, contentH);
     var height = plateH + EXPORT_FOOTER_H;
 
     var canvas = document.createElement('canvas');
@@ -1923,8 +1939,13 @@
 
     state.combos.forEach(function (found) { drawOutlineCore(ctx, found); });
 
-    if (layout) {
-      drawExportDetails(ctx, b.x + b.w + panelGap, b.y, panelW, plateH, layout);
+    var cardX = b.x + b.w + panelGap;
+    if (comboLayout) {
+      drawComboCard(ctx, cardX, b.y, EXPORT_CARD_W, plateH, comboLayout);
+      cardX += EXPORT_CARD_W + EXPORT_CARD_GAP;
+    }
+    if (beeLayout) {
+      drawBeeCard(ctx, cardX, b.y, EXPORT_CARD_W, plateH, beeLayout);
     }
 
     var footerText = 'build-bss-hives.netlify.app';

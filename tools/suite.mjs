@@ -715,7 +715,7 @@ try {
   await evaluate('document.getElementById("pngBtn").click()');
   await evaluate('document.getElementById("exportGo").click()');
   await waitExport();
-  check(Number(await evaluate('window.__exportSize && window.__exportSize.w')) === Math.round((hiveBox.w + 16 + 320) * 2), 'export adds the details column');
+  check(Number(await evaluate('window.__exportSize && window.__exportSize.w')) === Math.round((hiveBox.w + 16 + 300 + 16 + 300) * 2), 'export adds the two detail cards');
   check(Number(await evaluate('window.__exportSize && window.__exportSize.h')) === Math.round((hiveBox.h + 26) * 2), 'one combo keeps the hive height plus footer');
 
   await evaluate('window.__exportSize = null');
@@ -728,7 +728,7 @@ try {
   await evaluate('document.getElementById("pngBtn").click()');
   await evaluate('document.getElementById("exportCounts").checked = true; document.getElementById("exportCombos").checked = false; document.getElementById("exportGo").click()');
   await waitExport();
-  check(Number(await evaluate('window.__exportSize && window.__exportSize.w')) === Math.round((hiveBox.w + 16 + 320) * 2), 'bee counts alone still add the panel');
+  check(Number(await evaluate('window.__exportSize && window.__exportSize.w')) === Math.round((hiveBox.w + 16 + 300) * 2), 'bee counts alone still add their card');
 
   /* N. export / import menu */
   section('N. export / import menu');

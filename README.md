@@ -22,9 +22,10 @@ Four columns, left to right:
 3. **Hive** - the 5x10 wall with a 25-50 slot control in the official bottom-up slot
    order, eraser, Gift all, Set all level,
    Clear, saved hives and the PNG export. Downloading opens a small dialog with two
-   checkboxes: **Show bee counts** adds a "Bees in hive" section (every bee type and how
-   many are placed) and **Show active combos** adds the Active combos section beside the
-   hive. The site address is always added to the image footer.
+   checkboxes: **Show bee counts** adds a "Bees in hive" card (every bee type, its face and
+   how many are placed) and **Show active combos** adds an "Active combos" card. The two
+   cards sit side by side next to the hive. The site address is always added to the image
+   footer.
 4. **Bee / Stats / Bonuses** - the details panel.
 
 ## Export / import
