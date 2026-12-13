@@ -4,3 +4,4 @@ previews/
 .netlify/
 node_modules/
 *.zip
+nfp_*
