@@ -34,6 +34,7 @@
 
   var els = {};
   var faceEls = {};
+  var rewardEls = {};
   var tintCache = new Map();
   var toastTimer = null;
   var drag = null;
@@ -212,6 +213,16 @@
 
   /* ---------------------------------------------------------------- render: combos */
 
+  function rewardText(reward) {
+    if (!reward || !reward.Type) return '';
+    var amt = reward.Amount && reward.Amount > 1 ? ' x' + reward.Amount : '';
+    return reward.Type + amt;
+  }
+
+  function rewardIconSrc(type) {
+    return 'assets/icons/rewards/' + encodeURIComponent(type) + '.png';
+  }
+
   function comboDetail(c) {
     var boosts = effectLines(c).map(function (line) {
       return '<div class="combo-boost">' + esc(line) + '</div>';
@@ -221,6 +232,14 @@
     if (c.mutation && D.MUTATION_COLORS[c.mutation]) {
       mut = '<span class="combo-mut" style="background:' + D.MUTATION_COLORS[c.mutation] + '">' +
         esc(c.mutation) + ' mutation</span>';
+    }
+
+    var reward = '';
+    if (c.reward && c.reward.Type) {
+      reward = '<div class="combo-reward">' +
+        '<img src="' + rewardIconSrc(c.reward.Type) + '" alt="" width="16" height="16">' +
+        '<span>Discovery Reward: <b>' + esc(rewardText(c.reward)) + '</b></span>' +
+        '</div>';
     }
 
     return '<div class="combo-detail" style="--combo-color:' + c.color + '">' +
@@ -235,6 +254,7 @@
       '</div>' +
       '<div class="combo-boosts">' + boosts + '</div>' +
       mut +
+      reward +
       '<p class="combo-detail-hint">Drag the tile onto the hive, or hit Place and tap a cell.</p>' +
     '</div>';
   }
@@ -1705,7 +1725,8 @@
     title: '800 15px ' + EXPORT_FONT,
     name: '700 12.5px ' + EXPORT_FONT,
     meta: '600 10.5px ' + EXPORT_FONT,
-    effect: '400 11px ' + EXPORT_FONT
+    effect: '400 11px ' + EXPORT_FONT,
+    reward: '600 11px ' + EXPORT_FONT
   };
   var EXPORT_CARD_W = 300;
   var EXPORT_CARD_GAP = 16;
@@ -1773,8 +1794,9 @@
           effects.push(wrapped);
         });
       });
-      var h = 27 + effects.length * 14.5;
-      rows.push({ group: group, effects: effects, y: y, h: h });
+      var reward = rewardText(group.combo.reward);
+      var h = 27 + effects.length * 14.5 + (reward ? 18 : 0);
+      rows.push({ group: group, effects: effects, reward: reward, y: y, h: h });
       y += h + 12;
     });
     return { rows: rows, height: Math.max(y - 12 + EXPORT_PAD, 70) };
@@ -1848,6 +1870,20 @@
       row.effects.forEach(function (line, j) {
         ctx.fillText(line, x + EXPORT_PAD + 16, ry + 26 + j * 14.5);
       });
+
+      if (row.reward) {
+        var rbase = ry + 26 + row.effects.length * 14.5 + 13;
+        var rx = x + EXPORT_PAD + 16;
+        var rewardType = combo.reward && combo.reward.Type;
+        var rimg = rewardType ? rewardEls[rewardType] : null;
+        if (rimg && rimg.complete && rimg.naturalWidth) {
+          ctx.drawImage(rimg, rx, rbase - 12, 14, 14);
+          rx += 18;
+        }
+        ctx.font = EXPORT_TEXT.reward;
+        ctx.fillStyle = '#a9e6bb';
+        ctx.fillText('Discovery Reward: ' + row.reward, rx, rbase);
+      }
     });
   }
 
@@ -1884,11 +1920,30 @@
 
   function exportPNG(opts) {
     opts = opts || {};
-    var b = H.boundsForCount(state.slots);
-    var scale = 2;
-
     var groups = opts.combos !== false ? exportComboGroups() : [];
     var counts = opts.counts ? exportBeeCounts() : [];
+
+    var pending = [];
+    groups.forEach(function (group) {
+      var r = group.combo.reward;
+      var img = r && r.Type ? rewardEls[r.Type] : null;
+      if (img && !img.complete) {
+        pending.push(new Promise(function (resolve) {
+          img.addEventListener('load', resolve, { once: true });
+          img.addEventListener('error', resolve, { once: true });
+        }));
+      }
+    });
+    if (pending.length) {
+      Promise.all(pending).then(function () { renderExport(groups, counts); });
+      return;
+    }
+    renderExport(groups, counts);
+  }
+
+  function renderExport(groups, counts) {
+    var b = H.boundsForCount(state.slots);
+    var scale = 2;
 
     var probe = document.createElement('canvas').getContext('2d');
     var comboLayout = groups.length ? exportComboLayout(probe, groups) : null;
@@ -2128,6 +2183,15 @@
       var img = new Image();
       img.src = 'assets/bees/' + name + '.png';
       faceEls[name] = img;
+    });
+    var seen = {};
+    D.COMBOS.forEach(function (c) {
+      var r = c.reward;
+      if (!r || !r.Type || seen[r.Type]) return;
+      seen[r.Type] = true;
+      var img = new Image();
+      img.src = rewardIconSrc(r.Type);
+      rewardEls[r.Type] = img;
     });
   }
 

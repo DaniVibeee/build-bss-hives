@@ -834,6 +834,19 @@ try {
   check(bonusText.includes('+6% Super-Crit Chance'), 'two gifted Precise bees stack to +6%');
   check(!bonusText.includes('+3% Super-Crit Chance'), 'the Precise bonus is no longer capped at +3%');
 
+  /* Q. discovery rewards */
+  section('Q. discovery rewards');
+  await navigate(BASE + '?rewards=1');
+  await evaluate('document.querySelector(\'.combo-tile[data-combo="HC428"]\').click()');
+  await sleep(120);
+  const rewardDetail = await evaluate('document.querySelector(".combo-detail").textContent');
+  check(rewardDetail.includes('Discovery Reward: StarJelly'), 'new combo detail shows its discovery reward');
+  check(await evaluate('!!document.querySelector(\'.combo-detail .combo-reward img[src*="assets/icons/rewards/StarJelly.png"]\')'), 'reward icon renders in the combo detail');
+  await evaluate('document.querySelector(\'.combo-tile[data-combo="HC301"]\').click()');
+  await sleep(120);
+  const rewardDetail2 = await evaluate('document.querySelector(".combo-detail").textContent');
+  check(rewardDetail2.includes('Discovery Reward: Stinger x5'), 'existing combos show their discovery reward too');
+
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   check(bad.length === 0, 'no failed requests' + (bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''));
 

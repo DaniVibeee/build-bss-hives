@@ -14,8 +14,8 @@ with its full code, data, icons and restore instructions.
 Four columns, left to right:
 
 1. **Hive combos** - all 200 combos (HC301-HC502), three per row. Click a tile to open
-   its boosts under that row (the rows below move down); drag the tile onto the hive, or
-   press Place and tap a cell. Used combos are marked in the grid.
+   its boosts and Discovery Reward under that row (the rows below move down); drag the
+   tile onto the hive, or press Place and tap a cell. Used combos are marked in the grid.
 2. **Bees** - the palette. Rarity tabs, search, gifted toggle, level, drag or tap to
    place. Dragging with a bee selected paints several cells, and choosing a bee outlines
    its cells in the hive. Event bees are limited to one per hive unless Free place is on.
@@ -23,9 +23,9 @@ Four columns, left to right:
    order, eraser, Gift all, Set all level,
    Clear, saved hives and the PNG export. Downloading opens a small dialog with two
    checkboxes: **Show bee counts** adds a "Bees in hive" card (every bee type, its face and
-   how many are placed) and **Show active combos** adds an "Active combos" card. The two
-   cards sit side by side next to the hive. The site address is always added to the image
-   footer.
+   how many are placed) and **Show active combos** adds an "Active combos" card (each combo
+   with its effect and Discovery Reward). The two cards sit side by side next to the hive.
+   The site address is always added to the image footer.
 4. **Bee / Stats / Bonuses** - the details panel.
 
 ## Export / import
@@ -148,6 +148,7 @@ site/                     the website (deploy this)
   assets/app.js           state, panels, drag and drop, stats, export/import
   assets/bees/*.png       46 bee faces
   assets/icons/mutations/ mutation icons
+  assets/icons/rewards/   42 discovery reward icons
 addOns/beequips/          parked beequip feature (code, data, 50 icons, README)
 tools/verify.mjs          engine checks: combos, formulas, uniqueness
 tools/suite.mjs           browser suite: placement tracking, rules, stats, export

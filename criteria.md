@@ -13,35 +13,35 @@ Source data: 200 combos (HC301–HC502) — **75 new combos** (HC428–HC502) an
 
 ## Answers (2026-12-18)
 1. Sync ALL existing combos to the source (effects, mutations, slots, HC309 rename).
-2. Discovery rewards: **new 75 combos only** (HC428–HC502).
+2. Discovery rewards: **all combos** (updated by user: "Add the rewards for each combo").
 3. Rewards appear in: **combo detail panel + exported PNG Active combos card**.
 4. Reward icons: **download locally** into `site/assets/icons/rewards/`.
 5. Outline icons: existing auto-generated outline previews (`HiveCore.previewSVG`) — no separate files.
 
 ## Group 1 — Data & assets ✅
 - [x] Add the 75 new combos (HC428–HC502) to `site/assets/data.js` (quote marks stripped; id, level, mutation, color, slots, effect kept).
-- [x] Sync all existing combos (HC301–HC427) to source data (name/effect/color/level/mutation/slots); no reward field on them.
-- [x] Add Discovery rewards (`reward: { Type, Amount, Category }`) to the new 75 combos only (75/75).
+- [x] Sync all existing combos (HC301–HC427) to source data (name/effect/color/level/mutation/slots).
+- [x] Add Discovery rewards (`reward: { Type, Amount, Category }`) to every combo (200/200).
 - [x] Download all 42 reward icons locally into `site/assets/icons/rewards/` (42/42, 930 KB).
 - [x] Derived fields (`bees`, `size`) set for the new combos (data.js auto-derives).
 - [x] Every new combo has a valid placement in both 25- and 50-slot hives (75/75 fit both; `verify.mjs` passing for 200 combos incl. outline loops).
 
-## Group 2 — App UI
-- [ ] Show the Discovery reward in the combo detail panel (icon + name + `xN`, same wording as source: `Discovery Reward: ...`).
-- [ ] Decide whether the reward also shows in the tile tooltip / library list (pending answer).
-- [ ] Confirm new combos appear in the Hive combos library, render their outline preview, can be armed / dragged / placed on the hive, and are detected + counted.
-- [ ] Update README (combo count 125 → 200, rewards docs).
-- [ ] Update hardcoded `125` references in `tools/suite.mjs` (layout check, `navigate()` ready check, README/tests wording).
+## Group 2 — App UI ✅
+- [x] Show the Discovery reward in the combo detail panel (icon + `Discovery Reward: Type xN`).
+- [x] Tile tooltip: not included (answer was detail + export only).
+- [x] Confirmed new combos appear in the library with outline previews, can be armed/dragged/placed, and are detected + counted.
+- [x] Update README (200 combos, rewards, reward icons).
+- [x] Update hardcoded `125` references in `tools/suite.mjs` and README → 200.
 
-## Group 3 — Export image
-- [ ] New combos appear in the Active combos card (comes from the same combo data).
-- [ ] Include the Discovery reward in the export image (pending answer where/how).
-- [ ] Keep existing export layout intact: two side-by-side cards, bee faces + counts, permanent site URL pill.
+## Group 3 — Export image ✅
+- [x] New combos appear in the Active combos card.
+- [x] Discovery reward line (icon + text) in the Active combos card; export waits for reward icons to load.
+- [x] Existing export layout intact: two side-by-side cards, bee faces + counts, permanent site URL pill.
 
-## Group 4 — Stability
-- [ ] `node tools/verify.mjs` passes for all 200 combos (placements in 25 and 50 slots, round-trip detect, duplicate rules, non-overlap).
-- [ ] `node tools/suite.mjs` passes (update counts where needed).
-- [ ] Visual checks: combo tiles, placing new combos, reward display, exported image.
+## Group 4 — Stability ✅
+- [x] `node tools/verify.mjs` passes for all 200 combos + rewards/icon checks.
+- [x] `node tools/suite.mjs` passes — 129/129 (includes reward checks).
+- [x] Visual checks: combo detail reward, exported image reward line, cards layout.
 
 ## Group 5 — Release
 - [ ] Commit and push to GitHub (`DaniVibeee/build-bss-hives`) so Netlify auto-deploys.

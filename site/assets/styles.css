@@ -517,6 +517,25 @@ input[type="number"] { -moz-appearance: textfield; }
 }
 .combo-mut i { width: 5px; height: 5px; border-radius: 50%; background: #0b0f16; }
 
+.combo-reward {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #a9e6bb;
+  background: rgba(61, 220, 151, .08);
+  border: 1px solid rgba(61, 220, 151, .28);
+  border-radius: 8px;
+  padding: 4px 7px;
+  margin-top: 3px;
+}
+.combo-reward img { width: 16px; height: 16px; object-fit: contain; flex: none; }
+.combo-reward b { color: #e9fff0; font-weight: 800; }
+
 /* ---------- stats ---------- */
 
 .stat-list { display: flex; flex-direction: column; margin-top: 2px; }

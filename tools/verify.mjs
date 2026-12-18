@@ -253,5 +253,19 @@ for (let trial = 0; trial < 200; trial++) {
   console.log('wiki formula checks complete');
 }
 
+// Every combo has a Discovery reward and its icon exists locally.
+{
+  const noReward = D.COMBOS.filter((c) => !c.reward || !c.reward.Type || !(c.reward.Amount > 0));
+  if (noReward.length) fail(`combos missing a discovery reward: ${noReward.slice(0, 6).map((c) => c.id).join(', ')}`);
+  const iconDir = new URL('../site/assets/icons/rewards/', import.meta.url);
+  const missingIcons = new Set();
+  for (const c of D.COMBOS) {
+    if (!c.reward || !c.reward.Type) continue;
+    if (!fs.existsSync(new URL(c.reward.Type + '.png', iconDir))) missingIcons.add(c.reward.Type);
+  }
+  if (missingIcons.size) fail(`missing reward icons: ${[...missingIcons].join(', ')}`);
+  else console.log(`discovery rewards verified for ${D.COMBOS.length} combos`);
+}
+
 console.log(fails ? `\n${fails} failure(s)` : '\nall checks passed');
 process.exit(fails ? 1 : 0);
