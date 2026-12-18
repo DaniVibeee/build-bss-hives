@@ -43,9 +43,9 @@ Source data: 200 combos (HC301–HC502) — **75 new combos** (HC428–HC502) an
 - [x] `node tools/suite.mjs` passes — 129/129 (includes reward checks).
 - [x] Visual checks: combo detail reward, exported image reward line, cards layout.
 
-## Group 5 — Release
-- [ ] Commit and push to GitHub (`DaniVibeee/build-bss-hives`) so Netlify auto-deploys.
-- [ ] Verify the live site serves the new build and the new combos are present.
+## Group 5 — Release ✅
+- [x] Commit and push to GitHub (`DaniVibeee/build-bss-hives`) so Netlify auto-deploys.
+- [x] Verify the live site serves the new build and the new combos are present (live: app.js v20261213-24, data.js v20261213-7).
 
 ## Open questions (answered — see Answers above)
 1. **Sync existing combos?** → Yes, sync all to source.
