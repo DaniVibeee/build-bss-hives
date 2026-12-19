@@ -47,6 +47,14 @@ Source data: 200 combos (HC301–HC502) — **75 new combos** (HC428–HC502) an
 - [x] Commit and push to GitHub (`DaniVibeee/build-bss-hives`) so Netlify auto-deploys.
 - [x] Verify the live site serves the new build and the new combos are present (live: app.js v20261213-24, data.js v20261213-7).
 
+## Round 2 — HC503–HC504 added to source (2026-12-19)
+- [x] Re-synced all combos from source: 202 total — 2 new (HC503 Lobflation, HC504 Cool Catchers) + 13 existing effect-text updates.
+- [x] Rewards added for the 2 new combos (WhiteBalloon x1, JellyBeans x3); local icons already present.
+- [x] Outline previews, placement, detail reward, and export-card reward work automatically from the data.
+- [x] Counts updated 200 → 202 (README, suite); `data.js` cache-busted to `v=20261213-8`.
+- [x] `verify.mjs` passes (202 combos + rewards/icons) and suite passes 129/129.
+- [ ] Commit, push, and verify live deploy.
+
 ## Open questions (answered — see Answers above)
 1. **Sync existing combos?** → Yes, sync all to source.
 2. **Rewards on which combos?** → New 75 only.

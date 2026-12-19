@@ -13,7 +13,7 @@ with its full code, data, icons and restore instructions.
 
 Four columns, left to right:
 
-1. **Hive combos** - all 200 combos (HC301-HC502), three per row. Click a tile to open
+1. **Hive combos** - all 202 combos (HC301-HC504), three per row. Click a tile to open
    its boosts and Discovery Reward under that row (the rows below move down); drag the
    tile onto the hive, or press Place and tap a cell. Used combos are marked in the grid.
 2. **Bees** - the palette. Rarity tabs, search, gifted toggle, level, drag or tap to
@@ -141,7 +141,7 @@ same-origin image loads).
 site/                     the website (deploy this)
   index.html              app shell (4-panel layout)
   assets/styles.css       dark UI theme
-  assets/data.js          46 bees, 200 combos, rarity/mutation colours
+  assets/data.js          46 bees, 202 combos, rarity/mutation colours
   assets/stats-data.js    bee stat lines and mutation rolls
   assets/stats.js         hive math (gather, convert, attack, bonuses)
   assets/hive.js          honeycomb geometry, combo detection, SVG parts
@@ -163,11 +163,11 @@ Start the site locally, then:
   sizes, a stamped combo round-trips through detection, a duplicated pattern yields one
   combo, and 200 random hives never produce overlapping or duplicate outlines.
 - `node tools/suite.mjs` - headless Chrome suite against `http://127.0.0.1:8123`:
-  layout, anchor tracking for all 200 combos (two targets each), pointer-delta
+  layout, anchor tracking for all 202 combos (two targets each), pointer-delta
   stability, dense-hive replacement (no free-spot hunting), every cursor cell for five
   combos, the HTML5 drag path, duplicate and event-bee rules, free place (duplicate
   event bees, combo copies and its code payload), the mutation slider, the 25-50 slot
-  layouts, connected outline loops for all 200 combos, PNG export (hive plus the active
+  layouts, connected outline loops for all 202 combos, PNG export (hive plus the active
   combos column) and share-link round-trip. Edit the `CHROME` constant if your
   Chrome is not at the default Windows path.
 

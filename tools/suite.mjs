@@ -144,7 +144,7 @@ async function navigate(url) {
   await sleep(250);
   for (let i = 0; i < 50; i++) {
     try {
-      const ready = await evaluate('document.readyState === "complete" && !!document.getElementById("libraryCount") && document.getElementById("libraryCount").textContent.trim() === "200"');
+      const ready = await evaluate('document.readyState === "complete" && !!document.getElementById("libraryCount") && document.getElementById("libraryCount").textContent.trim() === "202"');
       if (ready) break;
     } catch {}
     await sleep(100);
@@ -184,7 +184,7 @@ try {
   /* A. layout */
   section('A. layout');
   check(await evaluate('document.querySelectorAll(".layout > *").length') === 4, 'four panels');
-  check(await evaluate('document.querySelectorAll(".combo-tile").length') === 200, '200 combo tiles');
+  check(await evaluate('document.querySelectorAll(".combo-tile").length') === 202, '202 combo tiles');
   check(await evaluate('document.querySelectorAll(".bee-tile").length') === 46, '46 bee tiles');
   check(await evaluate('document.querySelectorAll("g.cell").length') === 50, '50 hive cells');
   check(await evaluate('getComputedStyle(document.querySelector(".combo-grid")).gridTemplateColumns.split(" ").length') === 3, 'combo grid is three wide');
@@ -213,7 +213,7 @@ try {
       }
     }
   }
-  check(anchorBad.length === 0, 'all 200 combos pinned to the pointer' + (anchorBad.length ? ': ' + anchorBad.slice(0, 6).join(', ') : ''));
+  check(anchorBad.length === 0, 'all 202 combos pinned to the pointer' + (anchorBad.length ? ': ' + anchorBad.slice(0, 6).join(', ') : ''));
   await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))');
 
   /* C. stability: deltas match */
