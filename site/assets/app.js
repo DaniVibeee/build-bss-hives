@@ -377,6 +377,7 @@
   }
 
   function levelSVG(x, y, entry) {
+    if (entry.level <= 1 && !entry.mutation) return '';
     var fs = H.R * 0.44;
     return '<text x="' + (x - H.R * 0.47).toFixed(1) + '" y="' + (y + H.R * 0.04).toFixed(1) +
       '" text-anchor="middle" dominant-baseline="central" font-size="' + fs.toFixed(1) +
@@ -418,13 +419,12 @@
     cells.forEach(function (c) {
       var k = key(c.col, c.up);
       var entry = state.cells.get(k);
-      var comboInfo = state.comboByKey.get(k);
       var selected = state.selectedKey === k;
       var chosen = !!state.brushBee && !!entry && entry.bee === state.brushBee;
 
       out += '<g class="cell' + (entry ? ' filled' : ' empty') + '" data-key="' + k + '" data-col="' + c.col + '" data-up="' + c.up + '">';
       if (entry) {
-        out += H.cellSVG(c.x, c.y, H.R, entry.bee, entry.gifted, comboInfo ? comboInfo.combo.mutation : null);
+        out += H.cellSVG(c.x, c.y, H.R, entry.bee, entry.gifted, null);
         out += badgesSVG(c.x, c.y, entry);
         out += levelSVG(c.x, c.y, entry);
       } else {
@@ -553,9 +553,16 @@
       cancelAnimationFrame(refreshFrame);
       refreshFrame = 0;
     }
-    var entries = new Map();
-    state.cells.forEach(function (v, k) { entries.set(k, { bee: v.bee, gifted: v.gifted }); });
-    state.combos = H.detect(entries, state.slots, state.freePlace);
+    var detectEntries = new Map();
+    state.cells.forEach(function (v, k) {
+      var def = v.mutation ? mutationDef(v.mutation.id) : null;
+      detectEntries.set(k, {
+        bee: v.bee,
+        gifted: v.gifted,
+        mutGroup: def ? def.group : null
+      });
+    });
+    state.combos = H.detect(detectEntries, state.slots, state.freePlace);
 
     state.comboByKey = new Map();
     state.combos.forEach(function (found) {
@@ -638,7 +645,12 @@
         placedEvents[slot.bee] = true;
       }
 
-      state.cells.set(key(c.col, c.up), newEntry(slot.bee, slot.gifted, state.brushLevel));
+      var placedEntry = newEntry(slot.bee, slot.gifted, state.brushLevel);
+      if (combo.mutation) {
+        var requiredMut = defaultMutationForGroup(combo.mutation, placedEntry.level);
+        if (requiredMut) placedEntry.mutation = requiredMut;
+      }
+      state.cells.set(key(c.col, c.up), placedEntry);
     });
 
     state.preview = null;
@@ -1090,6 +1102,18 @@
     if (!m) { entry.mutation = null; return; }
     var range = HS.mutationRange(m, entry.level);
     entry.mutation.value = Math.min(range.max, Math.max(range.min, entry.mutation.value));
+  }
+
+  function defaultMutationForGroup(group, level) {
+    var defs = SD.MUTATIONS.filter(function (m) { return m.group === group; });
+    if (!defs.length) return null;
+    var def = null;
+    for (var i = 0; i < defs.length; i++) {
+      if (defs[i].op === 'Mul') { def = defs[i]; break; }
+    }
+    if (!def) def = defs[0];
+    var range = HS.mutationRange(def, level);
+    return { id: def.id, value: range.min };
   }
 
   function allEntries() {
@@ -1665,6 +1689,7 @@
   }
 
   function drawLevel(ctx, cx, cy, r, entry) {
+    if (entry.level <= 1 && !entry.mutation) return;
     var fs = r * 0.44;
     ctx.font = '800 ' + fs + 'px ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif';
     ctx.textAlign = 'center';

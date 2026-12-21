@@ -1,6 +1,6 @@
 # Criteria — New Hive Combos & Discovery Rewards
 
-Last updated: 2026-12-18
+Last updated: 2026-12-21
 Source of truth: https://hive-combos.netlify.app (redirects to https://hive-combos.mixante.workers.dev/)
 
 Current data: 125 combos (HC301–HC427).
@@ -61,7 +61,7 @@ Source data: 200 combos (HC301–HC502) — **75 new combos** (HC428–HC502) an
 - [x] Fixed `hive.js` combo detection: removed exact gifted match; optional slots no longer reject gifted bees.
 - [x] Added `verify.mjs` cases: HC301 optional slots pass normal + all-gifted; HC311 star slots require gifted.
 - [x] `verify.mjs` + browser suite pass (129/129).
-- [ ] Mutation handling: 53 combos carry a required mutation group; source data has no per-bee mutation field (its builder stamps/checks the combo mutation on every placed bee). Product decision pending — keep requirement informational, or mirror source stamping/enforcement.
+- [x] Mutation handling: 53 combos carry a required mutation group. Resolved in Round 5 — strict group enforcement in detection plus auto-assign of the lowest required roll when a combo is placed (see Round 5).
 - [x] Gifted fix committed and pushed with the Round 4 release (`5e8251a`).
 
 ## Round 4 — HC505/HC506 + gifted matching fix (2026-12-21)
@@ -71,6 +71,16 @@ Source data: 200 combos (HC301–HC502) — **75 new combos** (HC428–HC502) an
 - [x] `verify.mjs` fuzz validator updated to the same rule; gifted rule tests added; verify stable over repeated random runs.
 - [x] `verify.mjs` + suite pass (129/129).
 - [x] Committed and pushed (`5e8251a`); Netlify auto-deploy verified live (`data.js?v=20261213-9`, HC505/HC506 present).
+
+## Round 5 — Mutation enforcement + auto-assign (2026-12-21)
+- [x] Source rule confirmed from latest download (`mixante3.html`, HC505/HC506): the detector hard-requires the combo mutation group on every slot — `(combo.mutation && placed.mutation !== combo.mutation)`; the source paints groups with a Mutate tool + 8-group dropdown.
+- [x] Decision (user): strict enforcement — a mutation combo only counts when all its bees carry the required group; placing such a combo auto-gives every newly placed bee that mutation at its lowest roll. Flat-vs-percentage groups use the Percentage/Mul id (Convert Rate `ConvRateMul` 1.1, Attack `AttackMul` 1.05, Gather Amount `GatherMul` 1.1); single-roll groups use their only id (Energy 1.1, Instant Conversion 0.08, Movespeed 2, Critical Chance 0.01, Ability Rate 1.01).
+- [x] `hive.js` detect: mutation group check added alongside bee/gifted matching (`combo.mutation && entry.mutGroup !== combo.mutation` fails the slot).
+- [x] `app.js`: `refresh()` builds detect entries with `mutGroup` derived from the real mutation id via `SD.MUTATIONS` group (map renamed `detectEntries`); `applyCombo` auto-assigns the minimum required mutation via new `defaultMutationForGroup(group, level)`.
+- [x] Scope: auto-assign fires on combo placement (library drag / Place button). Hand-painted single bees are not auto-mutated — add mutations in the bee editor; strict detection still applies. Old saves/codes keep their data, but mutation combos with unmutated bees won't detect until those bees are re-placed via the combo or manually mutated (no save migration).
+- [x] `verify.mjs`: positive stamps carry `mutGroup`; added a mutation enforcement block (HC368 Convert Rate — no mutation blocks, wrong group blocks, matching group passes). `node tools/verify.mjs` all checks pass.
+- [x] Browser suite: `node tools/suite.mjs` → 129/129 passed (static server on 8124).
+- [x] Release: bumped `app.js` (`20261213-25`) and `hive.js` (`20261213-9`) cache versions in `index.html`; live link added to the GitHub description and README; committed and pushed to `main`.
 
 ## Open questions (answered — see Answers above)
 1. **Sync existing combos?** → Yes, sync all to source.

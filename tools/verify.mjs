@@ -32,7 +32,7 @@ for (const combo of D.COMBOS) {
   const entries = new Map();
   pl.cells.forEach((c, i) => {
     const s = combo.slots[i];
-    entries.set(H.keyOf(c.col, c.up), { bee: s.bee, gifted: !!s.gifted });
+    entries.set(H.keyOf(c.col, c.up), { bee: s.bee, gifted: !!s.gifted, mutGroup: combo.mutation || null });
   });
   const found = H.detect(entries, 50);
   const mine = found.find((f) => f.combo.id === combo.id);
@@ -72,7 +72,7 @@ for (const combo of D.COMBOS) {
     for (const pl of [first, second]) {
       pl.cells.forEach((c, i) => {
         const s = combo.slots[i];
-        entries.set(H.keyOf(c.col, c.up), { bee: s.bee, gifted: !!s.gifted });
+        entries.set(H.keyOf(c.col, c.up), { bee: s.bee, gifted: !!s.gifted, mutGroup: combo.mutation || null });
       });
     }
     const single = H.detect(entries, 50).filter((f) => f.combo.id === combo.id);
@@ -255,7 +255,7 @@ for (let trial = 0; trial < 200; trial++) {
     const m = new Map();
     pl.cells.forEach((c, i) => {
       const s = combo.slots[i];
-      m.set(H.keyOf(c.col, c.up), { bee: s.bee, gifted: gifted });
+      m.set(H.keyOf(c.col, c.up), { bee: s.bee, gifted: gifted, mutGroup: combo.mutation || null });
     });
     return m;
   };
@@ -273,6 +273,31 @@ for (let trial = 0; trial < 200; trial++) {
 
   console.log('gifted matching rules verified');
   console.log('wiki formula checks complete');
+}
+
+{
+  const mutCombo = D.COMBOS.find((c) => c.mutation && c.slots.every((s) => !s.gifted));
+  if (!mutCombo) {
+    fail('no non-gifted mutation combo found for mutation tests');
+  } else {
+    const pl = H.placementsFor(mutCombo, 50)[0];
+    const group = mutCombo.mutation;
+    const wrongGroup = group === 'Attack' ? 'Energy' : 'Attack';
+    const stampMut = (mutGroup) => {
+      const m = new Map();
+      pl.cells.forEach((c, i) => {
+        const s = mutCombo.slots[i];
+        m.set(H.keyOf(c.col, c.up), { bee: s.bee, gifted: !!s.gifted, mutGroup: mutGroup });
+      });
+      return m;
+    };
+    const detected = (map) => H.detect(map, 50).some((f) => f.combo.id === mutCombo.id);
+
+    if (detected(stampMut(null))) fail(`${mutCombo.id}: mutation combo detected with no mutation`);
+    if (detected(stampMut(wrongGroup))) fail(`${mutCombo.id}: mutation combo detected with wrong group`);
+    if (!detected(stampMut(group))) fail(`${mutCombo.id}: mutation combo not detected with matching group`);
+    else console.log(`mutation requirement matching verified (${mutCombo.id} ${group})`);
+  }
 }
 
 // Every combo has a Discovery reward and its icon exists locally.

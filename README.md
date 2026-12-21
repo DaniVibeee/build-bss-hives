@@ -4,6 +4,8 @@ A Bee Swarm Simulator hive builder that understands hive combos and shows real b
 stats. Plan a hive on the 5-wide honeycomb wall, drop combos in from the library, edit
 each bee, and read the resulting gather, convert and attack numbers.
 
+Live site: <https://build-bss-hives.netlify.app>
+
 Everything is static: no build step, no dependencies, no server code.
 
 The deployable site lives in `site/`. The beequip menu is parked in `addOns/beequips/`

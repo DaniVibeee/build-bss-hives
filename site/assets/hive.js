@@ -353,6 +353,7 @@
           if (entry.bee !== slot.bee) { ok = false; break; }
           // A star slot (gifted:true) must be gifted; ordinary slots accept gifted or normal bees.
           if (slot.gifted && !entry.gifted) { ok = false; break; }
+          if (combo.mutation && entry.mutGroup !== combo.mutation) { ok = false; break; }
         }
         if (!ok) continue;
 
