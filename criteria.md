@@ -55,6 +55,23 @@ Source data: 200 combos (HC301–HC502) — **75 new combos** (HC428–HC502) an
 - [x] `verify.mjs` passes (202 combos + rewards/icons) and suite passes 129/129.
 - [x] Commit, push, and verify live deploy (commit `4f54038`; live: `data.js?v=20261213-8` with HC503–HC504).
 
+## Round 3 — Gifted/mutation logic correction (2026-12-21)
+- [x] Re-downloaded source: now 204 combos (HC505/HC506 new — not imported; awaiting user confirmation).
+- [x] Confirmed source detection rule: only star slots (`gifted:true`) require gifted; ordinary slots accept gifted or normal bees (`(s.gifted && !placed.gifted)` is the only gifted failure).
+- [x] Fixed `hive.js` combo detection: removed exact gifted match; optional slots no longer reject gifted bees.
+- [x] Added `verify.mjs` cases: HC301 optional slots pass normal + all-gifted; HC311 star slots require gifted.
+- [x] `verify.mjs` + browser suite pass (129/129).
+- [ ] Mutation handling: 53 combos carry a required mutation group; source data has no per-bee mutation field (its builder stamps/checks the combo mutation on every placed bee). Product decision pending — keep requirement informational, or mirror source stamping/enforcement.
+- [ ] Commit and push after user approval.
+
+## Round 4 — HC505/HC506 + gifted matching fix (2026-12-21)
+- [x] Re-synced from latest source: 204 combos — added HC505 "Dazzling Drain" (Glitter x1) and HC506 "Fleeting Marks" (Whirligig x20); 10 existing effect updates synced; no new reward icons.
+- [x] Counts updated 202 → 204 (README, suite); `data.js` cache-busted to `v=20261213-9`.
+- [x] Gifted detection corrected: only star slots require gifted; optional slots accept gifted or normal bees (source rule `(s.gifted && !placed.gifted)`).
+- [x] `verify.mjs` fuzz validator updated to the same rule; gifted rule tests added; verify stable over repeated random runs.
+- [x] `verify.mjs` + suite pass (129/129).
+- [ ] Commit, push, verify live deploy.
+
 ## Open questions (answered — see Answers above)
 1. **Sync existing combos?** → Yes, sync all to source.
 2. **Rewards on which combos?** → New 75 only.

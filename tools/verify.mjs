@@ -110,7 +110,7 @@ for (let trial = 0; trial < 200; trial++) {
     f.combo.slots.forEach((s, i) => {
       const c = f.cells[i];
       const e = entries.get(H.keyOf(c.col, c.up));
-      if (!e || e.bee !== s.bee || !!e.gifted !== !!s.gifted) fail(`bad match ${f.combo.id} trial ${trial}`);
+      if (!e || e.bee !== s.bee || (s.gifted && !e.gifted)) fail(`bad match ${f.combo.id} trial ${trial}`);
     });
   }
 }
@@ -250,6 +250,28 @@ for (let trial = 0; trial < 200; trial++) {
   const pollenTwo = basicTwo.find((b) => b.type === 'PollenBonus' && !b.params);
   if (!pollenTwo || Math.abs(pollenTwo.value - 1.4) > 1e-9) fail(`two gifted Basic: expected x1.4 Pollen, got ${pollenTwo ? pollenTwo.value : 'nothing'}`);
 
+  // Gifted matching: only star slots require gifted; optional slots accept either state.
+  const stamp = (combo, pl, gifted) => {
+    const m = new Map();
+    pl.cells.forEach((c, i) => {
+      const s = combo.slots[i];
+      m.set(H.keyOf(c.col, c.up), { bee: s.bee, gifted: gifted });
+    });
+    return m;
+  };
+  const optCombo = D.COMBOS.find((c) => c.id === 'HC301'); // all slots gifted:false
+  const optPl = H.placementsFor(optCombo, 50)[0];
+  const optNormal = H.detect(stamp(optCombo, optPl, false), 50).some((f) => f.combo.id === 'HC301');
+  const optGifted = H.detect(stamp(optCombo, optPl, true), 50).some((f) => f.combo.id === 'HC301');
+  if (!optNormal || !optGifted) fail(`optional slots must accept normal and gifted bees (normal=${optNormal}, gifted=${optGifted})`);
+
+  const reqCombo = D.COMBOS.find((c) => c.id === 'HC311'); // all slots gifted:true
+  const reqPl = H.placementsFor(reqCombo, 50)[0];
+  const reqGifted = H.detect(stamp(reqCombo, reqPl, true), 50).some((f) => f.combo.id === 'HC311');
+  const reqNormal = H.detect(stamp(reqCombo, reqPl, false), 50).some((f) => f.combo.id === 'HC311');
+  if (!reqGifted || reqNormal) fail(`star slots must require gifted bees (gifted pass=${reqGifted}, normal detected=${reqNormal})`);
+
+  console.log('gifted matching rules verified');
   console.log('wiki formula checks complete');
 }
 

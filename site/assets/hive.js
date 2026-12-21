@@ -351,7 +351,8 @@
           if (!entry) { ok = false; break; }
           var slot = combo.slots[i];
           if (entry.bee !== slot.bee) { ok = false; break; }
-          if (!!entry.gifted !== !!slot.gifted) { ok = false; break; }
+          // A star slot (gifted:true) must be gifted; ordinary slots accept gifted or normal bees.
+          if (slot.gifted && !entry.gifted) { ok = false; break; }
         }
         if (!ok) continue;
 
