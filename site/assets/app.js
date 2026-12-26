@@ -1185,9 +1185,9 @@
     handle.addEventListener('pointermove', function (e) {
       if (!pdrag) return;
       var nx = ox + (e.clientX - sx), ny = oy + (e.clientY - sy);
-      var w = popup.offsetWidth, h = popup.offsetHeight;
-      nx = Math.max(4, Math.min(nx, window.innerWidth - w - 4));
-      ny = Math.max(4, Math.min(ny, window.innerHeight - h - 4));
+      // Free dragging: no viewport clamping, so the panel can be pushed
+      // partly off-screen to clear the hive. Clear mobile auto margins.
+      popup.style.margin = '0';
       popup.style.left = nx + 'px';
       popup.style.top = ny + 'px';
       popup.style.right = 'auto';
