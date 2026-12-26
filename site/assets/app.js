@@ -432,8 +432,14 @@
     comboHoverTimer = setTimeout(hideComboHover, 140);
   }
 
+  function coarsePointer() {
+    return !!(window.matchMedia &&
+      (window.matchMedia('(hover: none)').matches || window.matchMedia('(pointer: coarse)').matches));
+  }
+
   function showComboHover(tile) {
     clearComboHoverTimer();
+    if (coarsePointer()) return; // touch taps expand the inline detail; no floating hover card
     if (!tile || !tile.dataset || !tile.dataset.combo) { scheduleHideComboHover(); return; }
 
     var id = tile.dataset.combo;
@@ -1172,10 +1178,11 @@
   function slotMakeDraggable(popup) {
     var handle = popup.querySelector('#slotDragHandle');
     if (!handle) return;
-    var pdrag = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    var pdrag = false, moved = false, justDragged = false;
+    var sx = 0, sy = 0, ox = 0, oy = 0;
     handle.addEventListener('pointerdown', function (e) {
       if (e.target.closest('button')) return;
-      pdrag = true;
+      pdrag = true; moved = false; justDragged = false;
       sx = e.clientX; sy = e.clientY;
       var r = popup.getBoundingClientRect();
       ox = r.left; oy = r.top;
@@ -1184,6 +1191,7 @@
     });
     handle.addEventListener('pointermove', function (e) {
       if (!pdrag) return;
+      if (Math.abs(e.clientX - sx) > 3 || Math.abs(e.clientY - sy) > 3) moved = true;
       var nx = ox + (e.clientX - sx), ny = oy + (e.clientY - sy);
       // Free dragging: no viewport clamping, so the panel can be pushed
       // partly off-screen to clear the hive. Clear mobile auto margins.
@@ -1193,9 +1201,34 @@
       popup.style.right = 'auto';
       popup.style.bottom = 'auto';
     });
-    function end() { pdrag = false; }
+    function end() {
+      if (pdrag && moved) {
+        justDragged = true;
+        setTimeout(function () { justDragged = false; }, 350);
+      }
+      pdrag = false;
+    }
     handle.addEventListener('pointerup', end);
     handle.addEventListener('pointercancel', end);
+
+    /* Mobile: if the panel was pushed off-screen, a plain tap (not a drag,
+       not a button) brings it back into view. */
+    popup.addEventListener('click', function (e) {
+      if (justDragged) { justDragged = false; return; }
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      var r = popup.getBoundingClientRect();
+      var vw = window.innerWidth, vh = window.innerHeight, m = 8;
+      var off = r.left < -24 || r.right > vw + 24 || r.top < -24 || r.bottom > vh + 24;
+      if (!off) return;
+      var w = popup.offsetWidth, h = popup.offsetHeight;
+      var nx = Math.min(Math.max(r.left, m), Math.max(m, vw - w - m));
+      var ny = Math.min(Math.max(r.top, m), Math.max(m, vh - h - m));
+      popup.style.margin = '0';
+      popup.style.right = 'auto';
+      popup.style.bottom = 'auto';
+      popup.style.left = nx + 'px';
+      popup.style.top = ny + 'px';
+    });
   }
 
   function slotUpdatePopup() {

@@ -1534,3 +1534,28 @@ body.slot-active .hive-card .toolbar .btn { pointer-events: none; opacity: .4; }
   .ci-bee-grid { max-height: 120px; }
 }
 
+/* Mobile: keep the index close X pinned on screen while the modal scrolls */
+@media (max-width: 768px) {
+  .combo-index-overlay .ci-close {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 60;
+    width: 42px;
+    height: 42px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: rgba(15, 21, 32, .94);
+    border: 1px solid var(--line-2);
+    color: #fff;
+    font-size: 24px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .55);
+  }
+  .combo-index-overlay .ci-close:active { background: var(--accent); border-color: var(--accent); }
+}
+
