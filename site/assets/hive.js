@@ -136,16 +136,22 @@
   }
 
   var mutationColors = D.MUTATION_COLORS;
+  var giftedMode = 'both'; // 'both' | 'outline' | 'star'
+  function setGiftedMode(m) { if (m === 'both' || m === 'outline' || m === 'star') giftedMode = m; }
 
   /* One honeycomb cell: gold rim, rarity fill, gifted ring/star, tinted face. */
-  function cellSVG(cx, cy, r, bee, gifted, mutation) {
+  function cellSVG(cx, cy, r, bee, gifted, mutation, opts) {
     var info = D.BEES[bee];
     if (!info) return '';
     var rarity = D.RARITY_COLORS[info.rarity] || '#d9dee3';
+    var rim = (opts && opts.rimColor) || '#cf8f0e'; // deep honey-wax gold for hive slots; combo previews pass bright #ffb000
     var out = '';
 
-    out += '<polygon points="' + hexPoints(cx, cy, r + 0.5) + '" fill="#ffb000"/>';
-    if (gifted) {
+    out += '<polygon points="' + hexPoints(cx, cy, r + 0.5) + '" fill="' + rim + '"/>';
+    var giftedOutline = gifted && (giftedMode === 'both' || giftedMode === 'outline');
+    var forceStar = !!(opts && opts.forceGiftedStar);
+    var giftedStar = gifted && (forceStar || giftedMode === 'both' || giftedMode === 'star');
+    if (giftedOutline) {
       out += '<polygon points="' + hexPoints(cx, cy, r * 0.84) + '" fill="#ffd509"/>';
       out += '<polygon points="' + hexPoints(cx, cy, r * 0.68) + '" fill="' + rarity + '"/>';
     } else {
@@ -153,13 +159,50 @@
     }
 
     var size = r * 1.15;
-    var tint = tintId(info.fc);
-    out += '<image href="assets/bees/' + bee + '.png" x="' + (cx - size / 2).toFixed(2) + '" y="' + (cy - size / 2).toFixed(2) +
-      '" width="' + size.toFixed(2) + '" height="' + size.toFixed(2) + '"' +
-      (tint ? ' filter="url(#' + tint + ')"' : '') +
-      ' preserveAspectRatio="xMidYMid meet"/>';
+    var imgX = (cx - size / 2).toFixed(2);
+    var imgY = (cy - size / 2).toFixed(2);
+    function faceImage(beeName) {
+      var fInfo = D.BEES[beeName];
+      var t = fInfo ? tintId(fInfo.fc) : null;
+      return '<image href="assets/bees/' + beeName + '.png" x="' + imgX + '" y="' + imgY +
+        '" width="' + size.toFixed(2) + '" height="' + size.toFixed(2) + '"' +
+        (t ? ' filter="url(#' + t + ')"' : '') +
+        ' preserveAspectRatio="xMidYMid meet"/>';
+    }
 
-    if (gifted) {
+    var altEntry = opts && opts.alt;
+    var altBee = altEntry && altEntry.bee ? String(altEntry.bee) : null;
+    if (altBee && altBee !== bee && D.BEES[altBee]) {
+      /* Diagonal split: main face upper-left of the top-right(V5)->bottom-left(V2)
+         diagonal, alternative face lower-right. Two clipped halves + divider. */
+      var V = [];
+      for (var vi = 0; vi < 6; vi++) {
+        var va = (Math.PI / 3) * vi;
+        V.push({ x: cx + r * Math.cos(va), y: cy + r * Math.sin(va) });
+      }
+      var clipSeq = (cellSVG._seq = (cellSVG._seq || 0) + 1);
+      var idM = 'hclipM' + clipSeq, idA = 'hclipA' + clipSeq;
+      var pt = function (p) { return p.x.toFixed(2) + ',' + p.y.toFixed(2); };
+      var mainPts = [V[5], V[4], V[3], V[2]].map(pt).join(' ');
+      var altPts = [V[5], V[0], V[1], V[2]].map(pt).join(' ');
+      out += '<defs>' +
+        '<clipPath id="' + idM + '" clipPathUnits="userSpaceOnUse"><polygon points="' + mainPts + '"/></clipPath>' +
+        '<clipPath id="' + idA + '" clipPathUnits="userSpaceOnUse"><polygon points="' + altPts + '"/></clipPath>' +
+        '</defs>';
+      out += '<g clip-path="url(#' + idM + ')">' + faceImage(bee) + '</g>';
+      out += '<g clip-path="url(#' + idA + ')">' + faceImage(altBee) + '</g>';
+      var dF = 0.8; // inset divider ends so they stop at the inner face, not the gold rim/outline
+      var d5x = cx + (V[5].x - cx) * dF, d5y = cy + (V[5].y - cy) * dF;
+      var d2x = cx + (V[2].x - cx) * dF, d2y = cy + (V[2].y - cy) * dF;
+      out += '<line x1="' + d5x.toFixed(2) + '" y1="' + d5y.toFixed(2) +
+        '" x2="' + d2x.toFixed(2) + '" y2="' + d2y.toFixed(2) +
+        '" stroke="#0b0f16" stroke-width="' + (r * 0.08).toFixed(2) +
+        '" stroke-linecap="round"/>';
+    } else {
+      out += faceImage(bee);
+    }
+
+    if (giftedStar) {
       out += '<polygon points="' + starPoints(cx + r * 0.44, cy - r * 0.44, r * 0.17, r * 0.074) +
         '" fill="#ffd509" stroke="rgb(135,114,28)" stroke-width="' + (r * 0.03).toFixed(2) + '"/>';
     }
@@ -268,11 +311,14 @@
   }
 
   /* Thin line through the inset corner dots, in the combo colour. No bridges. */
-  function outlinePathSVG(cells, color, r) {
+  function outlinePathSVG(cells, color, r, opts) {
     if (!cells.length) return '';
-    var loops = outlineLoops(cells, r, r * 0.2);
-    var w = r * 0.13;
+    var icon = !!(opts && opts.icon);
+    var loops = outlineLoops(cells, r, icon ? 0 : r * 0.2);
+    var w = icon ? r * 0.21 : r * 0.13;
     var edge = r * 0.022;
+    var darkW = icon ? r * 0.33 : w + edge * 2;
+    var cap = icon ? 'round' : 'butt';
     var stroke = brighten(color, 0.15);
     var id = 'pathglow' + (++outlineSeq);
     var d = loops.map(function (loop) {
@@ -280,14 +326,17 @@
       return 'M ' + loop.map(function (p) { return p.x.toFixed(2) + ' ' + p.y.toFixed(2); }).join(' L ') + ' Z';
     }).join(' ');
 
-    var out = '<defs><filter id="' + id + '" x="-80%" y="-80%" width="260%" height="260%" color-interpolation-filters="sRGB">' +
-      '<feGaussianBlur stdDeviation="' + (r * 0.06).toFixed(2) + '"/></filter></defs>';
-    out += '<g filter="url(#' + id + ')" opacity="0.38"><path d="' + d + '" fill="none" stroke="' + stroke +
-      '" stroke-width="' + (w * 2.2).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="butt"/></g>';
-    out += '<path d="' + d + '" fill="none" stroke="#05070a" stroke-width="' + (w + edge * 2).toFixed(2) +
-      '" stroke-linejoin="round" stroke-linecap="butt"/>';
+    var out = '';
+    if (!icon) {
+      out += '<defs><filter id="' + id + '" x="-80%" y="-80%" width="260%" height="260%" color-interpolation-filters="sRGB">' +
+        '<feGaussianBlur stdDeviation="' + (r * 0.06).toFixed(2) + '"/></filter></defs>';
+      out += '<g filter="url(#' + id + ')" opacity="0.38"><path d="' + d + '" fill="none" stroke="' + stroke +
+        '" stroke-width="' + (w * 2.2).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="butt"/></g>';
+    }
+    out += '<path d="' + d + '" fill="none" stroke="#191919" stroke-width="' + darkW.toFixed(2) +
+      '" stroke-linejoin="round" stroke-linecap="' + cap + '"/>';
     out += '<path d="' + d + '" fill="none" stroke="' + stroke + '" stroke-width="' + w.toFixed(2) +
-      '" stroke-linejoin="round" stroke-linecap="butt"/>';
+      '" stroke-linejoin="round" stroke-linecap="' + cap + '"/>';
     return out;
   }
 
@@ -398,7 +447,10 @@
 
   /* ---------- combo library preview ---------- */
 
+  var previewCache = {};
   function previewSVG(combo, r) {
+    var cacheKey = r + '|' + giftedMode + '|' + combo.id;
+    if (previewCache[cacheKey]) return previewCache[cacheKey];
     var dx = r * 1.5;
     var ap = r * SQ3 / 2;
     var pts = combo.slots.map(function (s) {
@@ -422,9 +474,37 @@
 
     var out = '<svg viewBox="' + vb + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">';
     cells.forEach(function (c) {
-      out += cellSVG(c.x, c.y, r, c.bee, c.gifted, combo.mutation);
+      out += cellSVG(c.x, c.y, r, c.bee, c.gifted, combo.mutation, { rimColor: '#ffb000', forceGiftedStar: true });
     });
-    out += outlinePathSVG(cells, combo.color, r);
+    out += outlinePathSVG(cells, combo.color, r, { icon: true });
+    out += '</svg>';
+    previewCache[cacheKey] = out;
+    return out;
+  }
+
+  function shapeSVG(cells, r) {
+    var dx = r * 1.5;
+    var ap = r * SQ3 / 2;
+    var xy = cells.map(function (s) {
+      var up = upOf(s.c, s.r);
+      return { x: s.c * dx, y: -up * ap };
+    });
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    xy.forEach(function (p) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    });
+    var pad = r * 1.1;
+    var vb = (minX - pad).toFixed(1) + ' ' + (minY - pad).toFixed(1) + ' ' +
+      (maxX - minX + pad * 2).toFixed(1) + ' ' + (maxY - minY + pad * 2).toFixed(1);
+    var out = '<svg viewBox="' + vb + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">';
+    xy.forEach(function (p) {
+      out += '<polygon points="' + hexPoints(p.x, p.y, r * 0.9) +
+        '" fill="#3a4a63" stroke="#c3d2e6" stroke-width="' + (r * 0.13).toFixed(2) +
+        '" stroke-linejoin="round"/>';
+    });
     out += '</svg>';
     return out;
   }
@@ -450,6 +530,8 @@
     detect: detect,
     visibleCells: visibleCells,
     boundsForCount: boundsForCount,
-    previewSVG: previewSVG
+    previewSVG: previewSVG,
+    shapeSVG: shapeSVG,
+    setGiftedMode: setGiftedMode
   };
 })();

@@ -29,7 +29,17 @@
     beeQuery: '',
     comboQuery: '',
     preview: null,
-    dragPayload: null
+    dragPayload: null,
+    indexOpen: false,
+    indexQuery: '',
+    indexSort: 'game',
+    indexEffects: new Set(),
+    indexNeeds: 'all',
+    indexSize: 'all',
+    indexBeeMode: 'all',
+    indexPickedBees: new Set(),
+    indexShapes: new Set(),
+    indexExpanded: null
   };
 
   var els = {};
@@ -213,19 +223,33 @@
 
   /* ---------------------------------------------------------------- render: combos */
 
+  function rewardDisplayName(type) {
+    return String(type)
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .trim();
+  }
+
   function rewardText(reward) {
     if (!reward || !reward.Type) return '';
     var amt = reward.Amount && reward.Amount > 1 ? ' x' + reward.Amount : '';
-    return reward.Type + amt;
+    return rewardDisplayName(reward.Type) + amt;
   }
 
   function rewardIconSrc(type) {
     return 'assets/icons/rewards/' + encodeURIComponent(type) + '.png';
   }
 
+  function colorizeEffect(line) {
+    var s = esc(line);
+    s = s.replace(/\bRed\b/g, '<span class="txt-red">Red</span>');
+    s = s.replace(/\bBlue\b/g, '<span class="txt-blue">Blue</span>');
+    return s;
+  }
+
   function comboDetail(c) {
     var boosts = effectLines(c).map(function (line) {
-      return '<div class="combo-boost">' + esc(line) + '</div>';
+      return '<div class="combo-boost">' + colorizeEffect(line) + '</div>';
     }).join('');
 
     var mut = '';
@@ -243,19 +267,19 @@
     }
 
     return '<div class="combo-detail" style="--combo-color:' + c.color + '">' +
-      '<div class="combo-detail-top">' +
-        '<div class="combo-detail-thumb">' + H.previewSVG(c, 12) + '</div>' +
-        '<div class="combo-detail-text">' +
-          '<b>' + esc(c.name) + '</b>' +
-          '<span>' + c.id + '</span>' +
-          '<span>' + esc(c.bees.join(' · ')) + '</span>' +
+      '<div class="combo-detail-head">' +
+        '<div class="combo-detail-thumb">' + H.previewSVG(c, 16) + '</div>' +
+        '<div class="combo-detail-top">' +
+          '<div class="combo-detail-text">' +
+            '<b>' + esc(c.name) + '</b>' +
+            '<span>' + esc(c.bees.join(' · ')) + '</span>' +
+          '</div>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-place="' + c.id + '">Place</button>' +
         '</div>' +
-        '<button type="button" class="btn btn-primary btn-sm" data-place="' + c.id + '">Place</button>' +
       '</div>' +
       '<div class="combo-boosts">' + boosts + '</div>' +
       mut +
       reward +
-      '<p class="combo-detail-hint">Drag the tile onto the hive, or hit Place and tap a cell.</p>' +
     '</div>';
   }
 
@@ -275,12 +299,29 @@
     }
   }
 
+  function searchTokens(q) {
+    return String(q || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  }
+
+  function comboSearchHay(c) {
+    var hay = [c.name, c.effect, (c.bees || []).join(' '), c.mutation || ''].join(' ');
+    if (c.reward) hay += ' ' + c.reward.Type + ' ' + rewardText(c.reward);
+    return hay.toLowerCase();
+  }
+
+  function comboMatchesQuery(c, q) {
+    var tokens = searchTokens(q);
+    if (!tokens.length) return true;
+    var hay = comboSearchHay(c);
+    for (var i = 0; i < tokens.length; i++) {
+      if (hay.indexOf(tokens[i]) === -1) return false;
+    }
+    return true;
+  }
+
   function renderComboList() {
-    var q = state.comboQuery.trim().toLowerCase();
     var filtered = D.COMBOS.filter(function (c) {
-      if (!q) return true;
-      var hay = (c.name + ' ' + c.effect + ' ' + c.bees.join(' ')).toLowerCase();
-      return hay.indexOf(q) !== -1;
+      return comboMatchesQuery(c, state.comboQuery);
     });
 
     var html = '';
@@ -291,9 +332,8 @@
         var active = c.id === state.armedCombo || c.id === state.selectedCombo || c.id === state.expandedCombo;
         var present = comboPresent(c.id);
         html += '<div class="combo-tile' + (active ? ' active' : '') + (present ? ' present' : '') +
-          '" data-combo="' + c.id + '" draggable="true" style="--combo-color:' + c.color +
-          '" title="' + esc(c.name + (present ? ' (already in the hive)' : '')) + '">' +
-          H.previewSVG(c, 13) + '</div>';
+          '" data-combo="' + c.id + '" draggable="true" style="--combo-color:' + c.color + '">' +
+          H.previewSVG(c, 10) + '</div>';
       });
 
       if (state.expandedCombo && row.some(function (c) { return c.id === state.expandedCombo; })) {
@@ -318,6 +358,111 @@
       t.classList.toggle('active', t.dataset.combo === state.armedCombo ||
         t.dataset.combo === state.selectedCombo || t.dataset.combo === state.expandedCombo);
     }
+  }
+
+  /* ---------- combo hover preview (boosts + reward, no click) ---------- */
+
+  var comboHoverEl = null;
+  var comboHoverId = null;
+  var comboHoverTimer = null;
+
+  function comboHoverHTML(c, present) {
+    var boosts = effectLines(c).map(function (line) {
+      return '<div class="combo-boost">' + colorizeEffect(line) + '</div>';
+    }).join('');
+
+    var mut = '';
+    if (c.mutation && D.MUTATION_COLORS[c.mutation]) {
+      mut = '<div class="ch-mut-row"><span class="combo-mut" style="background:' +
+        D.MUTATION_COLORS[c.mutation] + '">' + esc(c.mutation) + ' mutation</span></div>';
+    }
+
+    var reward = '';
+    if (c.reward && c.reward.Type) {
+      reward = '<div class="combo-reward">' +
+        '<img src="' + rewardIconSrc(c.reward.Type) + '" alt="" width="16" height="16">' +
+        '<span>Discovery Reward: <b>' + esc(rewardText(c.reward)) + '</b></span>' +
+        '</div>';
+    }
+
+    return '<div class="ch-head"><b>' + esc(c.name) + '</b></div>' +
+      '<div class="combo-boosts">' + boosts + '</div>' +
+      mut + reward +
+      (present ? '<div class="ch-present">Already in the hive</div>' : '');
+  }
+
+  function hoverEntersPopover(e) {
+    var rt = e && e.relatedTarget;
+    return !!(rt && rt.closest && rt.closest('.combo-hover'));
+  }
+
+  function ensureComboHoverEl() {
+    if (comboHoverEl) return comboHoverEl;
+    comboHoverEl = document.createElement('div');
+    comboHoverEl.className = 'combo-hover';
+    comboHoverEl.setAttribute('aria-hidden', 'true');
+    comboHoverEl.addEventListener('mouseenter', clearComboHoverTimer);
+    comboHoverEl.addEventListener('mouseleave', function (e) {
+      var rt = e.relatedTarget;
+      if (rt && rt.closest) {
+        if (rt.closest('.combo-hover')) return;
+        if (rt.closest('.combo-tile') || rt.closest('.ci-card')) { clearComboHoverTimer(); return; }
+      }
+      scheduleHideComboHover();
+    });
+    document.body.appendChild(comboHoverEl);
+    return comboHoverEl;
+  }
+
+  function clearComboHoverTimer() {
+    if (comboHoverTimer) { clearTimeout(comboHoverTimer); comboHoverTimer = null; }
+  }
+
+  function hideComboHover() {
+    clearComboHoverTimer();
+    comboHoverId = null;
+    if (comboHoverEl) {
+      comboHoverEl.style.display = 'none';
+      comboHoverEl.innerHTML = '';
+    }
+  }
+
+  function scheduleHideComboHover() {
+    clearComboHoverTimer();
+    comboHoverTimer = setTimeout(hideComboHover, 140);
+  }
+
+  function showComboHover(tile) {
+    clearComboHoverTimer();
+    if (!tile || !tile.dataset || !tile.dataset.combo) { scheduleHideComboHover(); return; }
+
+    var id = tile.dataset.combo;
+    if (id === comboHoverId && comboHoverEl && comboHoverEl.style.display === 'block') return;
+
+    var c = comboById(id);
+    if (!c) { hideComboHover(); return; }
+
+    var el = ensureComboHoverEl();
+    comboHoverId = id;
+    el.style.setProperty('--combo-color', c.color || '#fff');
+    var present = tile.classList.contains('present') || comboPresent(id);
+    el.innerHTML = comboHoverHTML(c, present);
+    el.style.display = 'block';
+    el.style.visibility = 'hidden';
+
+    var r = tile.getBoundingClientRect();
+    var w = el.offsetWidth || 300;
+    var h = el.offsetHeight || 120;
+    var left = r.right + 10;
+    if (left + w > window.innerWidth - 8) {
+      var leftSide = r.left - w - 10;
+      left = leftSide >= 8 ? leftSide : Math.max(8, window.innerWidth - w - 8);
+    }
+    var top = r.top;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
+    el.style.visibility = 'visible';
   }
 
   function comboById(id) {
@@ -357,15 +502,6 @@
 
   /* ---------------------------------------------------------------- render: hive */
 
-  function tintFilter(bee) {
-    var info = D.BEES[bee];
-    if (!info) return '';
-    if (info.fc === '20,20,23') return ' filter="url(#tint-dark)"';
-    if (info.fc === '243,73,45') return ' filter="url(#tint-red)"';
-    if (info.fc === '59,142,209') return ' filter="url(#tint-blue)"';
-    return '';
-  }
-
   function levelColor(entry) {
     if (entry.mutation) {
       var m = mutationDef(entry.mutation.id);
@@ -386,26 +522,6 @@
       '" paint-order="stroke" stroke-linejoin="round">' + entry.level + '</text>';
   }
 
-  function badgesSVG(x, y, entry) {
-    var s = '';
-    var size = H.R * 0.54;
-
-    if (entry.alt) {
-      var ax = x + H.R * 0.54;
-      var ay = y + H.R * 0.56;
-      s += '<g pointer-events="none">' +
-        '<rect x="' + (ax - size / 2).toFixed(1) + '" y="' + (ay - size / 2).toFixed(1) +
-        '" width="' + size.toFixed(1) + '" height="' + size.toFixed(1) + '" rx="' + (size * 0.28).toFixed(1) +
-        '" fill="#0b0f16" stroke="#000" stroke-width="1.4"/>' +
-        '<image href="assets/bees/' + entry.alt.bee + '.png" x="' + (ax - size / 2 + 1.2).toFixed(1) +
-        '" y="' + (ay - size / 2 + 1.2).toFixed(1) + '" width="' + (size - 2.4).toFixed(1) +
-        '" height="' + (size - 2.4).toFixed(1) + '"' + tintFilter(entry.alt.bee) + '/>' +
-        '</g>';
-    }
-
-    return s;
-  }
-
   function renderHive() {
     var b = H.boundsForCount(state.slots);
     var svg = els.hive;
@@ -424,8 +540,7 @@
 
       out += '<g class="cell' + (entry ? ' filled' : ' empty') + '" data-key="' + k + '" data-col="' + c.col + '" data-up="' + c.up + '">';
       if (entry) {
-        out += H.cellSVG(c.x, c.y, H.R, entry.bee, entry.gifted, null);
-        out += badgesSVG(c.x, c.y, entry);
+        out += H.cellSVG(c.x, c.y, H.R, entry.bee, entry.gifted, null, { alt: entry.alt });
         out += levelSVG(c.x, c.y, entry);
       } else {
         out += '<polygon class="empty-hex" points="' + H.hexPoints(c.x, c.y, H.R) +
@@ -548,6 +663,7 @@
     return out;
   }
 
+  var activeTab = 'bee';
   function refresh() {
     if (refreshFrame) {
       cancelAnimationFrame(refreshFrame);
@@ -577,9 +693,11 @@
     var entries = allEntries();
     var h = HS.hive(entries);
     state.globals = h.globals;
-    renderStats(h);
-    renderBonuses(h);
-    renderBeeTab(h.globals);
+    if (activeTab === 'stats') renderStats(h);
+    else if (activeTab === 'bonuses') renderBonuses(h);
+    else if (activeTab === 'count') renderCount();
+    else if (activeTab === 'combos') renderCombos();
+    else renderBeeTab(h.globals);
     syncComboPresence();
   }
 
@@ -622,6 +740,7 @@
   }
 
   function clearCell(cell) {
+    if (slotCounting()) { toast('Erasing is off while Slot Swapper is counting.', true); return; }
     if (removeBee(cell)) refresh();
   }
 
@@ -763,11 +882,16 @@
     if (!H.validCell(targetCell.col, targetCell.up, state.slots)) return null;
 
     var dk = key(targetCell.col, targetCell.up);
-    if (state.cells.has(dk)) return null;          // do not flatten another bee
-    if (state.comboByKey.has(dk)) return null;     // cannot combine with a combo
-    return {
-      cell: { col: targetCell.col, up: targetCell.up, x: H.xOf(targetCell.col), y: H.yOf(targetCell.up) }
-    };
+    var targetEntry = state.cells.get(dk);
+    var cell = { col: targetCell.col, up: targetCell.up, x: H.xOf(targetCell.col), y: H.yOf(targetCell.up) };
+
+    if (!targetEntry) {
+      if (state.comboByKey.has(dk)) return null;   // empty cell inside a combo outline
+      return { cell: cell, swap: false };
+    }
+
+    // Dropping onto another hive bee swaps the two; refresh() re-detects combos.
+    return { cell: cell, swap: true };
   }
 
   function beginHiveDrag(e, cell) {
@@ -814,7 +938,7 @@
       color: '#8b5cf6',
       bees: [entry ? entry.bee : ''],
       gifteds: [entry ? entry.gifted : false],
-      label: 'Move bee'
+      label: dest.swap ? 'Swap bees' : 'Move bee'
     };
     renderGhost();
   }
@@ -829,9 +953,26 @@
       var entry = state.cells.get(d.key);
       if (entry) {
         var targetKey = key(d.dest.cell.col, d.dest.cell.up);
-        state.cells.delete(d.key);
-        state.cells.set(targetKey, entry);
+        var other = state.cells.get(targetKey);
+        var countedStep = null;
+        if (slotCounting()) {
+          countedStep = {
+            sk: d.key, tk: targetKey, swap: !!other,
+            src: JSON.parse(JSON.stringify(entry)),
+            tgt: other ? JSON.parse(JSON.stringify(other)) : null
+          };
+        }
+        if (other && targetKey !== d.key) {
+          // Swap the two occupied cells. Whole entry objects move, so each
+          // bee keeps every property (level, gifted, mutation, alt).
+          state.cells.set(targetKey, entry);
+          state.cells.set(d.key, other);
+        } else {
+          state.cells.delete(d.key);
+          state.cells.set(targetKey, entry);
+        }
         if (state.selectedKey === d.key) state.selectedKey = targetKey;
+        if (countedStep) slotCountedCommit(countedStep);
       }
       state.preview = null;
       refresh();
@@ -839,7 +980,7 @@
     }
 
     state.preview = null;
-    if (!d.moved) handleCellClick(d.start);
+    if (!d.moved && !slotCounting()) handleCellClick(d.start);
     renderGhost();
   }
 
@@ -892,6 +1033,7 @@
 
     /* Hold the right button and drag to erase, the way the left button paints. */
     if (e.button === 2) {
+      if (slotCounting()) { toast('Erasing is off while Slot Swapper is counting.', true); return; }
       clearCell(cell);
       paint = { col: cell.col, up: cell.up, erase: true };
       try { els.hive.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -899,6 +1041,15 @@
     }
 
     if (e.button !== 0) return;
+
+    /* Slot Swapper active: the hive is a move/swap surface only. Combo placement,
+       bee painting, the eraser tool and tap-to-select are all bypassed; drag bees. */
+    if (slotCounting()) {
+      if (state.eraser) { toast('Erasing is off while Slot Swapper is counting.', true); return; }
+      if (!state.cells.has(key(cell.col, cell.up))) return;
+      beginHiveDrag(e, cell);
+      return;
+    }
 
     if (state.armedCombo) {
       var combo = comboById(state.armedCombo);
@@ -965,6 +1116,425 @@
     if (paint) { paint = null; try { els.hive.releasePointerCapture(e.pointerId); } catch (err) {} return; }
     endHiveDrag(e);
   }
+
+  /* ---------------------------------------------------------------- Slot Swapper */
+
+  var SW = null;
+  var SLOT_ACTIVE_HINT = 'Drag bees onto each other to swap, or into empty slots to move. Erasing and level edits are off until Finish.';
+  var SLOT_FIN_HINT = 'Free edits: drag, erase, and change levels/gifted/mutations. These changes are not counted.';
+
+  function slotCounting() { return !!(SW && SW.phase === 'active'); }
+  function slotClone(p) { return JSON.parse(JSON.stringify(p)); }
+  function slotPayload() { return slotClone(serialize()); }
+
+  function slotEnsurePopup() {
+    if (SW.popup) return SW.popup;
+    var p = document.createElement('div');
+    p.className = 'slot-popup';
+    p.id = 'slotPopup';
+    p.innerHTML =
+      '<div class="slot-popup-head" id="slotDragHandle">' +
+        '<span class="slot-popup-title">Slot Swapper</span>' +
+        '<button type="button" class="slot-x" id="slotX" title="Close">×</button>' +
+      '</div>' +
+      '<div class="slot-count"><b id="slotCount">0</b><small>slots swapped</small></div>' +
+      '<p class="slot-hint" id="slotHint"></p>' +
+      '<div class="slot-row">' +
+        '<button type="button" id="slotUndo">Undo</button>' +
+        '<button type="button" id="slotRedo">Redo</button>' +
+      '</div>' +
+      '<button type="button" class="slot-finish" id="slotFinish">Finish</button>' +
+      '<div class="slot-menu3" id="slotMenu3" hidden>' +
+        '<button type="button" class="slot-save" id="slotSave">Save Hive</button>' +
+        '<button type="button" id="slotContinue">Continue</button>' +
+        '<button type="button" class="slot-again" id="slotAgain">Start again</button>' +
+      '</div>';
+    document.body.appendChild(p);
+    SW.popup = p;
+
+    p.querySelector('#slotX').addEventListener('click', slotX);
+    p.querySelector('#slotFinish').addEventListener('click', slotFinish);
+    p.querySelector('#slotSave').addEventListener('click', slotSave);
+    p.querySelector('#slotContinue').addEventListener('click', slotContinue);
+    p.querySelector('#slotAgain').addEventListener('click', slotAgain);
+    p.querySelector('#slotUndo').addEventListener('click', function () {
+      if (!SW) return;
+      if (SW.phase === 'finished') finUndo(); else countedUndo();
+    });
+    p.querySelector('#slotRedo').addEventListener('click', function () {
+      if (!SW) return;
+      if (SW.phase === 'finished') finRedo(); else countedRedo();
+    });
+    slotMakeDraggable(p);
+    return p;
+  }
+
+  function slotMakeDraggable(popup) {
+    var handle = popup.querySelector('#slotDragHandle');
+    if (!handle) return;
+    var pdrag = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button')) return;
+      pdrag = true;
+      sx = e.clientX; sy = e.clientY;
+      var r = popup.getBoundingClientRect();
+      ox = r.left; oy = r.top;
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+    });
+    handle.addEventListener('pointermove', function (e) {
+      if (!pdrag) return;
+      var nx = ox + (e.clientX - sx), ny = oy + (e.clientY - sy);
+      var w = popup.offsetWidth, h = popup.offsetHeight;
+      nx = Math.max(4, Math.min(nx, window.innerWidth - w - 4));
+      ny = Math.max(4, Math.min(ny, window.innerHeight - h - 4));
+      popup.style.left = nx + 'px';
+      popup.style.top = ny + 'px';
+      popup.style.right = 'auto';
+      popup.style.bottom = 'auto';
+    });
+    function end() { pdrag = false; }
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  }
+
+  function slotUpdatePopup() {
+    if (!SW || !SW.popup) return;
+    var countEl = document.getElementById('slotCount');
+    var undo = document.getElementById('slotUndo');
+    var redo = document.getElementById('slotRedo');
+    if (countEl) countEl.textContent = SW.phase === 'finished' ? SW.frozenCount : SW.undo.length;
+    if (SW.phase === 'finished') {
+      if (undo) undo.disabled = !SW.finUndo.length;
+      if (redo) redo.disabled = !SW.finRedo.length;
+    } else {
+      if (undo) undo.disabled = !SW.undo.length;
+      if (redo) redo.disabled = !SW.redo.length;
+    }
+  }
+
+  function slotSetPhaseUI() {
+    if (!SW || !SW.popup) return;
+    var p = SW.popup;
+    var finished = SW.phase === 'finished';
+    p.querySelector('#slotMenu3').hidden = !finished;
+    p.querySelector('#slotFinish').style.display = finished ? 'none' : '';
+    p.querySelector('#slotX').style.display = finished ? 'none' : '';
+    p.querySelector('#slotHint').textContent = finished ? SLOT_FIN_HINT : SLOT_ACTIVE_HINT;
+    slotUpdatePopup();
+  }
+
+  /* counted (active-phase) swap/move history: delta inverse, keeps unrelated cells */
+  function slotCountedCommit(st) {
+    if (!SW) return;
+    SW.undo.push(st);
+    SW.redo = [];
+    if (SW.finWipeOnNext) { SW.finUndo = []; SW.finRedo = []; SW.finWipeOnNext = false; }
+    slotUpdatePopup();
+  }
+  function applyDeltaBefore(st) {
+    if (st.src) state.cells.set(st.sk, JSON.parse(JSON.stringify(st.src)));
+    if (st.tgt) state.cells.set(st.tk, JSON.parse(JSON.stringify(st.tgt)));
+    else state.cells.delete(st.tk);
+  }
+  function applyDeltaAfter(st) {
+    if (st.swap) {
+      state.cells.set(st.sk, JSON.parse(JSON.stringify(st.tgt)));
+      state.cells.set(st.tk, JSON.parse(JSON.stringify(st.src)));
+    } else {
+      state.cells.delete(st.sk);
+      state.cells.set(st.tk, JSON.parse(JSON.stringify(st.src)));
+    }
+  }
+  function countedUndo() {
+    if (!SW || SW.phase !== 'active' || !SW.undo.length) return;
+    var st = SW.undo.pop();
+    applyDeltaBefore(st);
+    SW.redo.push(st);
+    refresh(); slotUpdatePopup();
+  }
+  function countedRedo() {
+    if (!SW || SW.phase !== 'active' || !SW.redo.length) return;
+    var st = SW.redo.pop();
+    applyDeltaAfter(st);
+    SW.undo.push(st);
+    refresh(); slotUpdatePopup();
+  }
+
+  /* finished-phase free edits: full-hive mementos, temporary undo/redo only while finished */
+  function finGestureStart(e) {
+    if (!SW || SW.phase !== 'finished') return;
+    if (!e.target || !e.target.closest) return;
+    if (e.target.closest('.slot-popup,.slot-confirm,#slotSwapperBtn')) return;
+    if (SW.finTracking) return;
+    SW.finTracking = true;
+    SW.finBefore = slotPayload();
+  }
+  function finGestureEnd() {
+    if (!SW || SW.phase !== 'finished' || !SW.finTracking) return;
+    var before = SW.finBefore;
+    SW.finTracking = false;
+    SW.finBefore = null;
+    setTimeout(function () {
+      if (!SW || SW.phase !== 'finished' || !before) return;
+      var after = slotPayload();
+      if (JSON.stringify(after.cells) !== JSON.stringify(before.cells)) {
+        SW.finUndo.push({ before: before, after: after });
+        SW.finRedo = [];
+        slotUpdatePopup();
+      }
+    }, 0);
+  }
+  function finUndo() {
+    if (!SW || SW.phase !== 'finished' || !SW.finUndo.length) return;
+    var m = SW.finUndo.pop();
+    SW.finRedo.push(m);
+    loadPayload(m.before);
+    slotUpdatePopup();
+  }
+  function finRedo() {
+    if (!SW || SW.phase !== 'finished' || !SW.finRedo.length) return;
+    var m = SW.finRedo.pop();
+    SW.finUndo.push(m);
+    loadPayload(m.after);
+    slotUpdatePopup();
+  }
+
+  document.addEventListener('pointerdown', finGestureStart, true);
+  document.addEventListener('focusin', finGestureStart, true);
+  document.addEventListener('pointerup', finGestureEnd, true);
+  document.addEventListener('change', finGestureEnd, true);
+  document.addEventListener('focusout', finGestureEnd, true);
+  document.addEventListener('pointercancel', finGestureEnd, true);
+
+  function slotConfirm(o) {
+    var old = document.getElementById('slotConfirm');
+    if (old) old.remove();
+    var ov = document.createElement('div');
+    ov.className = 'slot-confirm';
+    ov.id = 'slotConfirm';
+    ov.innerHTML =
+      '<div class="slot-confirm-card">' +
+        (o.title ? '<div style="font-size:15px;font-weight:800;margin-bottom:8px;color:var(--text)">' + esc(o.title) + '</div>' : '') +
+        '<div class="slot-confirm-msg">' + esc(o.msg || '') + '</div>' +
+        '<div class="slot-confirm-actions">' +
+          '<button type="button" class="slot-confirm-cancel">' + esc(o.cancelText || 'Cancel') + '</button>' +
+          '<button type="button" class="slot-confirm-ok">' + esc(o.okText || 'OK') + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    function close() { ov.remove(); }
+    ov.querySelector('.slot-confirm-cancel').addEventListener('click', function () { close(); if (o.onCancel) o.onCancel(); });
+    ov.querySelector('.slot-confirm-ok').addEventListener('click', function () { close(); if (o.onOk) o.onOk(); });
+    ov.addEventListener('click', function (e) { if (e.target === ov) { close(); if (o.onCancel) o.onCancel(); } });
+  }
+
+  function slotStart() {
+    if (SW) return;
+    SW = {
+      phase: 'active',
+      startPayload: slotPayload(),
+      frozenCount: 0,
+      undo: [], redo: [],
+      finUndo: [], finRedo: [],
+      finTracking: false, finBefore: null, finWipeOnNext: false,
+      popup: null
+    };
+    document.body.classList.add('slot-active', 'slot-open');
+    slotEnsurePopup();
+    slotSetPhaseUI();
+  }
+  function slotClose() {
+    var p = document.getElementById('slotPopup'); if (p) p.remove();
+    var c = document.getElementById('slotConfirm'); if (c) c.remove();
+    document.body.classList.remove('slot-active', 'slot-open');
+    SW = null;
+    ghReset();
+  }
+  function slotResetToStart() {
+    if (!SW) return;
+    loadPayload(slotClone(SW.startPayload));
+    SW.undo = []; SW.redo = [];
+    SW.finUndo = []; SW.finRedo = [];
+    SW.finTracking = false; SW.finBefore = null; SW.finWipeOnNext = false;
+    SW.frozenCount = 0;
+    SW.phase = 'active';
+    document.body.classList.add('slot-active');
+    slotSetPhaseUI();
+    toast('Slot Swapper reset.');
+  }
+  function slotFinish() {
+    if (!SW || SW.phase !== 'active') return;
+    SW.phase = 'finished';
+    SW.frozenCount = SW.undo.length;
+    SW.finUndo = []; SW.finRedo = [];
+    SW.finTracking = false; SW.finBefore = null; SW.finWipeOnNext = false;
+    document.body.classList.remove('slot-active');
+    slotSetPhaseUI();
+  }
+  function slotContinue() {
+    if (!SW || SW.phase !== 'finished') return;
+    SW.phase = 'active';
+    SW.finWipeOnNext = true;
+    SW.finTracking = false; SW.finBefore = null;
+    document.body.classList.add('slot-active');
+    slotSetPhaseUI();
+  }
+  function slotSave() {
+    slotClose();
+    toast('Hive saved.');
+  }
+  function slotAgain() { slotResetToStart(); }
+  function slotX() {
+    if (!SW || SW.phase !== 'active') return;
+    slotConfirm({
+      title: 'Close Slot Swapper?',
+      msg: 'All changes to the hive will be undone to the state before the Slot Swapper counter was activated.',
+      okText: 'Close & undo',
+      cancelText: 'Keep swapping',
+      danger: true,
+      onOk: function () {
+        if (SW) loadPayload(slotClone(SW.startPayload));
+        slotClose();
+      }
+    });
+  }
+  function slotOpenNewSessionConfirm() {
+    slotConfirm({
+      title: 'Start a new session?',
+      msg: 'This resets your current Slot Swapper session and undoes its swaps.',
+      okText: 'Start new',
+      cancelText: 'Keep going',
+      danger: true,
+      onOk: function () { slotResetToStart(); }
+    });
+  }
+
+  var slotEntryBtn = document.getElementById('slotSwapperBtn');
+  if (slotEntryBtn) slotEntryBtn.addEventListener('click', function () {
+    if (SW) slotOpenNewSessionConfirm(); else slotStart();
+  });
+
+  /* ---------------------------------------------------------------- global undo/redo */
+  var GH_LIMIT = 120;
+  var GH = { undo: [], redo: [], active: false, before: null, field: false, timer: null };
+
+  function ghClone() { return JSON.parse(JSON.stringify(serialize())); }
+  function ghUpdate() {
+    var u = document.getElementById('histUndo'), r = document.getElementById('histRedo');
+    if (u) u.disabled = !SW && GH.undo.length === 0;
+    if (r) r.disabled = !SW && GH.redo.length === 0;
+  }
+  function ghReset() {
+    if (GH.timer) { clearTimeout(GH.timer); GH.timer = null; }
+    GH.undo = []; GH.redo = [];
+    GH.active = false; GH.before = null; GH.field = false;
+    ghUpdate();
+  }
+  function ghExcluded(t) {
+    return !!(t && t.closest && t.closest('.slot-popup,.slot-confirm,#slotSwapperBtn,#histUndo,#histRedo,.opt-wrap,.opt-menu'));
+  }
+  function ghIsField(t) {
+    return !!(t && t.closest && t.closest('input,select,textarea,[contenteditable]'));
+  }
+  function ghBegin(e) {
+    if (SW || GH.active) return;
+    if (ghExcluded(e.target)) return;
+    GH.active = true;
+    GH.field = ghIsField(e.target);
+    GH.before = ghClone();
+  }
+  function ghScheduleEnd(e) {
+    if (!GH.active) return;
+    var type = e && e.type;
+    /* Form-field gestures continue through native popups/typing; end on change/focusout, not pointerup. */
+    if (GH.field && (type === 'pointerup' || type === 'pointercancel')) return;
+    if (GH.timer) return;
+    GH.timer = setTimeout(function () {
+      GH.timer = null;
+      if (!GH.active) return;
+      var before = GH.before;
+      GH.active = false; GH.before = null; GH.field = false;
+      if (SW || !before) return;
+      var after = ghClone();
+      if (JSON.stringify(after.cells) !== JSON.stringify(before.cells)) {
+        GH.undo.push({ before: before, after: after });
+        if (GH.undo.length > GH_LIMIT) GH.undo.shift();
+        GH.redo.length = 0;
+        ghUpdate();
+      }
+    }, 60);
+  }
+  function ghUndo() {
+    if (SW || GH.active || GH.timer || !GH.undo.length) return;
+    var act = GH.undo.pop();
+    if (act && typeof act.undo === 'function') act.undo();
+    else loadPayload(act.before);
+    GH.redo.push(act);
+    ghUpdate();
+  }
+  function ghRedo() {
+    if (SW || GH.active || GH.timer || !GH.redo.length) return;
+    var act = GH.redo.pop();
+    if (act && typeof act.redo === 'function') act.redo();
+    else loadPayload(act.after);
+    GH.undo.push(act);
+    ghUpdate();
+  }
+  /* Record a non-hive action (e.g. deleting a saved hive) so the same Undo/Redo
+     buttons reverse it through its own inverse/redo callbacks. */
+  function ghRecordCustom(entry) {
+    if (SW) return;
+    GH.undo.push(entry);
+    if (GH.undo.length > GH_LIMIT) GH.undo.shift();
+    GH.redo.length = 0;
+    ghUpdate();
+  }
+  function ghRecordSavedDelete(saveObj, index) {
+    ghRecordCustom({
+      saveId: saveObj && saveObj.id,
+      undo: function () {
+        if (!saveObj) return;
+        var list = readSaves().filter(function (s) { return s.id !== saveObj.id; });
+        var at = Math.max(0, Math.min(index, list.length));
+        list.splice(at, 0, saveObj);
+        writeSaves(list);
+        renderSaves();
+      },
+      redo: function () {
+        if (!saveObj) return;
+        writeSaves(readSaves().filter(function (s) { return s.id !== saveObj.id; }));
+        renderSaves();
+      }
+    });
+  }
+
+  document.addEventListener('pointerdown', ghBegin, true);
+  document.addEventListener('dragstart', ghBegin, true);
+  document.addEventListener('focusin', ghBegin, true);
+  document.addEventListener('pointerup', ghScheduleEnd, true);
+  document.addEventListener('pointercancel', ghScheduleEnd, true);
+  document.addEventListener('drop', ghScheduleEnd, true);
+  document.addEventListener('dragend', ghScheduleEnd, true);
+  document.addEventListener('change', ghScheduleEnd, true);
+  document.addEventListener('focusout', ghScheduleEnd, true);
+
+  var histUndoBtn = document.getElementById('histUndo');
+  var histRedoBtn = document.getElementById('histRedo');
+  if (histUndoBtn) histUndoBtn.addEventListener('click', ghUndo);
+  if (histRedoBtn) histRedoBtn.addEventListener('click', ghRedo);
+  document.addEventListener('keydown', function (e) {
+    if (SW) return;
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    if (!(e.ctrlKey || e.metaKey)) return;
+    var k = String(e.key || '').toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); ghUndo(); }
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); ghRedo(); }
+  });
+  ghUpdate();
+
+  /* ---------------------------------------------------------------- drag & drop from panels */
 
   /* ---------------------------------------------------------------- drag & drop from panels */
 
@@ -1200,6 +1770,55 @@
     els.bonusesBody.innerHTML = html;
   }
 
+  function renderCount() {
+    var counts = exportBeeCounts();
+    var total = counts.reduce(function (s, r) { return s + r.count; }, 0);
+    if (!total) {
+      els.countBody.innerHTML = '<div class="empty-state">Place bees in the hive to see counts.</div>';
+      return;
+    }
+    var html = '<div class="section-label"><span>Bee counts</span><span>' + total + ' total</span></div>';
+    html += '<ul class="bonus-list">' + counts.map(function (row) {
+      var faces = '<span class="bonus-faces"><span class="bonus-face">' + faceHTML(row.name, 'bee-face-xs') + '</span></span>';
+      return '<li class="bonus-item" title="' + esc(row.name) + '">' +
+        faces +
+        '<span><b>&times;' + row.count + '</b> ' + esc(row.name) + '</span>' +
+        '</li>';
+    }).join('') + '</ul>';
+    els.countBody.innerHTML = html;
+  }
+
+  function renderCombos() {
+    var byId = new Map();
+    state.combos.forEach(function (found) {
+      var c = found.combo;
+      var cur = byId.get(c.id);
+      if (cur) { cur.copies++; } else { byId.set(c.id, { combo: c, copies: 1 }); }
+    });
+    var rows = [];
+    byId.forEach(function (v) { rows.push(v); });
+    rows.sort(function (a, b) {
+      return (b.copies - a.copies) || a.combo.name.localeCompare(b.combo.name);
+    });
+    var total = state.combos.length;
+    if (!rows.length) {
+      els.combosBody.innerHTML = '<div class="empty-state">No combos detected yet.<br>Drag one in from the combo library.</div>';
+      return;
+    }
+    var html = '<div class="section-label"><span>Active combos</span><span>' + total + '</span></div>';
+    html += '<ul class="bonus-list">' + rows.map(function (r) {
+      var c = r.combo;
+      var copies = r.copies > 1 ? ' &times;' + r.copies : '';
+      var swatch = '<span style="flex:none;width:20px;height:20px;border-radius:6px;background:' + c.color +
+        ';border:2px solid rgba(255,255,255,.28)"></span>';
+      return '<li class="bonus-item" title="' + esc(c.name) + '">' +
+        swatch +
+        '<span><b>' + esc(c.name) + '</b>' + copies + ' &middot; ' + c.size + ' bees</span>' +
+        '</li>';
+    }).join('') + '</ul>';
+    els.combosBody.innerHTML = html;
+  }
+
   var beeTabEmpty = false;
 
   function renderBeeTab(globals) {
@@ -1297,6 +1916,7 @@
   }
 
   function showTab(tab) {
+    activeTab = tab;
     var buttons = els.sideTabs.querySelectorAll('button');
     for (var i = 0; i < buttons.length; i++) {
       buttons[i].classList.toggle('active', buttons[i].dataset.tab === tab);
@@ -1304,9 +1924,13 @@
     $('beePane').hidden = tab !== 'bee';
     $('statsPane').hidden = tab !== 'stats';
     $('bonusesPane').hidden = tab !== 'bonuses';
+    $('countPane').hidden = tab !== 'count';
+    $('combosPane').hidden = tab !== 'combos';
     if (tab === 'bee') renderBeeTab();
     if (tab === 'stats') renderStats();
     if (tab === 'bonuses') renderBonuses();
+    if (tab === 'count') renderCount();
+    if (tab === 'combos') renderCombos();
   }
 
   /* ---------------------------------------------------------------- share / save */
@@ -1432,8 +2056,19 @@
     els.codeText.select();
   }
 
+  function syncExportSort() {
+    var cb = document.getElementById('exportCounts');
+    var row = document.getElementById('exportSortRow');
+    var sel = document.getElementById('exportSort');
+    if (!cb || !row) return;
+    var off = !cb.checked;
+    row.classList.toggle('is-off', off);
+    if (sel) sel.disabled = off;
+  }
+
   function openExportMenu() {
     els.exportMenu.hidden = false;
+    syncExportSort();
     els.exportGo.focus();
   }
 
@@ -1445,6 +2080,9 @@
     closeExportMenu();
     exportPNG({ counts: els.exportCounts.checked, combos: els.exportCombos.checked });
   }
+
+  var exportCountsCb = document.getElementById('exportCounts');
+  if (exportCountsCb) exportCountsCb.addEventListener('change', syncExportSort);
 
   function closeCodeMenu() {
     els.codeMenu.hidden = true;
@@ -1569,9 +2207,12 @@
     }
     if (btn.dataset.act === 'del') {
       if (!window.confirm('Delete "' + (found ? found.name : 'this hive') + '"?')) return;
+      var delIndex = found ? saves.indexOf(found) : -1;
+      var removedSave = found;
       saves = saves.filter(function (s) { return s.id !== id; });
       writeSaves(saves);
       renderSaves();
+      if (removedSave) ghRecordSavedDelete(removedSave, delIndex < 0 ? saves.length : delIndex);
     }
   }
 
@@ -1624,23 +2265,6 @@
     ctx.closePath();
   }
 
-  function drawBadges(ctx, cx, cy, r, entry) {
-    var size = r * 0.54;
-
-    if (entry.alt) {
-      var ax = cx + r * 0.54 - size / 2;
-      var ay = cy + r * 0.56 - size / 2;
-      roundRect(ctx, ax, ay, size, size, size * 0.28);
-      ctx.fillStyle = '#0b0f16';
-      ctx.fill();
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      var altFace = tintedFace(entry.alt.bee);
-      if (altFace) ctx.drawImage(altFace, ax + 1.2, ay + 1.2, size - 2.4, size - 2.4);
-    }
-  }
-
   function drawHiveCell(ctx, cx, cy, r, entry) {
     var info = D.BEES[entry.bee];
     if (!info) return;
@@ -1663,9 +2287,44 @@
       ctx.fill();
     }
 
-    var face = tintedFace(entry.bee);
     var size = r * 1.15;
-    if (face) ctx.drawImage(face, cx - size / 2, cy - size / 2, size, size);
+    var face = tintedFace(entry.bee);
+    var altBee = entry.alt && entry.alt.bee ? String(entry.alt.bee) : null;
+    var altFace = (altBee && altBee !== entry.bee && D.BEES[altBee]) ? tintedFace(altBee) : null;
+    var drawFaceImg = function (img) { if (img) ctx.drawImage(img, cx - size / 2, cy - size / 2, size, size); };
+
+    if (face && altFace) {
+      /* Diagonal split, top-right(V5) -> bottom-left(V2): main upper-left, alt lower-right. */
+      var V = [];
+      for (var vi = 0; vi < 6; vi++) {
+        var va = (Math.PI / 3) * vi;
+        V.push({ x: cx + r * Math.cos(va), y: cy + r * Math.sin(va) });
+      }
+      var hexClipped = function (pts, img) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (var pi = 1; pi < pts.length; pi++) ctx.lineTo(pts[pi].x, pts[pi].y);
+        ctx.closePath();
+        ctx.clip();
+        drawFaceImg(img);
+        ctx.restore();
+      };
+      hexClipped([V[5], V[4], V[3], V[2]], face);
+      hexClipped([V[5], V[0], V[1], V[2]], altFace);
+      var dF = 0.8; // keep the divider inside the face; don't cross the gold rim/outline
+      var d5x = cx + (V[5].x - cx) * dF, d5y = cy + (V[5].y - cy) * dF;
+      var d2x = cx + (V[2].x - cx) * dF, d2y = cy + (V[2].y - cy) * dF;
+      ctx.beginPath();
+      ctx.moveTo(d5x, d5y);
+      ctx.lineTo(d2x, d2y);
+      ctx.strokeStyle = '#0b0f16';
+      ctx.lineWidth = r * 0.08;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    } else {
+      drawFaceImg(face);
+    }
 
     if (entry.gifted) {
       var star = [];
@@ -1684,7 +2343,6 @@
       ctx.stroke();
     }
 
-    drawBadges(ctx, cx, cy, r, entry);
     drawLevel(ctx, cx, cy, r, entry);
   }
 
@@ -1795,17 +2453,52 @@
     return lines;
   }
 
-  /* Counts of each main bee type in the visible hive. */
-  function exportBeeCounts() {
+  /* Counts of each main bee type in the visible hive, with selectable ordering.
+     Identical bees are grouped (Basic, Cool, Basic -> Basic x2, Cool x1).
+     Hive order follows the official slot/unlock path (H.SLOT_ORDER): the bottom
+     unlock row first, left to right, winding upward through the offset honeycomb —
+     the numbered hive map (slot 1 .. slot 50). */
+  function exportBeeCounts(sortMode) {
+    if (!sortMode) {
+      var sortSel = document.getElementById('exportSort');
+      sortMode = sortSel ? sortSel.value : 'rarity-asc';
+    }
+
+    var slotIndex = {};
+    (H.SLOT_ORDER || []).forEach(function (o, i) { slotIndex[key(o.col, o.up)] = i; });
+
     var counts = {};
-    visibleEntries().forEach(function (e) {
-      counts[e.entry.bee] = (counts[e.entry.bee] || 0) + 1;
+    var firstSlot = {};
+    H.visibleCells(state.slots).forEach(function (c) {
+      var k = key(c.col, c.up);
+      var entry = state.cells.get(k);
+      if (!entry) return;
+      var name = entry.bee;
+      counts[name] = (counts[name] || 0) + 1;
+      var si = slotIndex[k];
+      if (si === undefined) si = 999;
+      if (firstSlot[name] === undefined || si < firstSlot[name]) firstSlot[name] = si;
     });
-    return Object.keys(counts).map(function (name) {
-      return { name: name, count: counts[name] };
-    }).sort(function (a, b) {
-      return (b.count - a.count) || a.name.localeCompare(b.name);
+
+    var rarityIdx = function (name) {
+      var info = D.BEES[name];
+      var i = info ? D.RARITY_ORDER.indexOf(info.rarity) : -1;
+      return i < 0 ? 999 : i;
+    };
+    var rows = Object.keys(counts).map(function (name) {
+      var si = firstSlot[name];
+      return { name: name, count: counts[name], si: (si === undefined ? 999 : si) };
     });
+    var hivePath = function (a, b) {
+      return (a.si - b.si) || a.name.localeCompare(b.name);
+    };
+
+    if (sortMode === 'rarity-desc') {
+      rows.sort(function (a, b) { return (rarityIdx(b.name) - rarityIdx(a.name)) || hivePath(a, b); });
+    } else {
+      rows.sort(function (a, b) { return (rarityIdx(a.name) - rarityIdx(b.name)) || hivePath(a, b); });
+    }
+    return rows;
   }
 
   function exportComboLayout(ctx, groups) {
@@ -2028,7 +2721,7 @@
       drawBeeCard(ctx, cardX, b.y, EXPORT_CARD_W, plateH, beeLayout);
     }
 
-    var footerText = 'build-bss-hives.netlify.app';
+    var footerText = 'build-bss-hives.vercel.app';
     ctx.font = '600 12px ' + EXPORT_FONT;
     var pillW = ctx.measureText(footerText).width + 22;
     var pillH = 20;
@@ -2180,18 +2873,370 @@
     refresh();
   }
 
+  /* ---------------------------------------------------------------- combo index */
+  function ciEffectCategories(c) {
+    var e = (c.effect || '').toLowerCase();
+    var out = [];
+    if (/pollen/.test(e)) out.push('Pollen');
+    if (/capacity/.test(e)) out.push('Capacity');
+    if (/convert|conversion/.test(e)) out.push('Conversion');
+    if (/nectar/.test(e)) out.push('Nectar');
+    if (/attack/.test(e)) out.push('Attack');
+    if (/stack|duration/.test(e)) out.push('Stacks & duration');
+    if (/lob/.test(e)) out.push('Lobs');
+    if (/star/.test(e)) out.push('Shooting Stars');
+    if (!out.length) out.push('Other');
+    return out;
+  }
+
+  function ciIsFiltered() {
+    return state.indexQuery.trim() !== '' ||
+      state.indexEffects.size > 0 ||
+      state.indexNeeds !== 'all' ||
+      state.indexSize !== 'all' ||
+      state.indexPickedBees.size > 0;
+  }
+
+  function ciFiltered() {
+    ensureShapes();
+    var list = D.COMBOS.filter(function (c) {
+      if (!comboMatchesQuery(c, state.indexQuery)) return false;
+      if (state.indexEffects.size) {
+        var cats = ciEffectCategories(c);
+        var ok = false;
+        state.indexEffects.forEach(function (cat) { if (cats.indexOf(cat) !== -1) ok = true; });
+        if (!ok) return false;
+      }
+      var needs = state.indexNeeds;
+      if (needs === 'gifted' && !c.slots.every(function (s) { return s.gifted; })) return false;
+      if (needs === 'mutation' && !c.mutation) return false;
+      if (needs === 'any') {
+        if (c.slots.some(function (s) { return s.gifted; }) || c.mutation) return false;
+      }
+      if (state.indexSize !== 'all') {
+        var n = c.slots.length;
+        if (state.indexSize === '3' && n !== 3) return false;
+        if (state.indexSize === '4' && n !== 4) return false;
+        if (state.indexSize === '5+' && n < 5) return false;
+      }
+      if (state.indexPickedBees.size) {
+        var comboBees = c.bees;
+        if (state.indexBeeMode === 'all') {
+          var ok2 = true;
+          state.indexPickedBees.forEach(function (b) { if (comboBees.indexOf(b) === -1) ok2 = false; });
+          if (!ok2) return false;
+        } else {
+          for (var i = 0; i < comboBees.length; i++) {
+            if (!state.indexPickedBees.has(comboBees[i])) return false;
+          }
+        }
+      }
+      if (state.indexShapes.size && !state.indexShapes.has(c._shapeKey)) return false;
+      return true;
+    });
+    var sort = state.indexSort;
+    list = list.slice().sort(function (a, b) {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'fewest') return a.slots.length - b.slots.length;
+      if (sort === 'most') return b.slots.length - a.slots.length;
+      return D.COMBOS.indexOf(a) - D.COMBOS.indexOf(b);
+    });
+    return list;
+  }
+
+  function renderCiBeeGrid() {
+    if (!els.ciBeeGrid) return;
+    var beeList = D.BEE_NAMES.slice().sort(function (a, b) {
+      var ra = D.RARITY_ORDER.indexOf(D.BEES[a].rarity);
+      var rb = D.RARITY_ORDER.indexOf(D.BEES[b].rarity);
+      if (ra !== rb) return ra - rb;
+      return a.localeCompare(b);
+    });
+    var html = '';
+    beeList.forEach(function (name) {
+      var info = D.BEES[name];
+      var color = D.RARITY_COLORS[info.rarity] || '#8b9ab3';
+      var sel = state.indexPickedBees.has(name);
+      html += '<button type="button" class="ci-bee-btn' + (sel ? ' selected' : '') +
+        '" data-bee="' + esc(name) + '" title="' + esc(name) + '" style="--bee-color:' + color + '">' +
+        '<img src="assets/bees/color/' + name + '.webp" alt="" draggable="false">' +
+        '</button>';
+    });
+    els.ciBeeGrid.innerHTML = html;
+  }
+
+  function updateCiCaption() {
+    if (!els.ciBeeCaption) return;
+    var msg = state.indexBeeMode === 'only'
+      ? 'Shows combos that only use the bees you pick.'
+      : 'Shows combos that use every bee you pick.';
+    els.ciBeeCaption.textContent = msg;
+  }
+
+  function comboShapeKey(slots) {
+    var minC = Infinity, minR = Infinity;
+    slots.forEach(function (s) {
+      if (s.c < minC) minC = s.c;
+      if (s.r < minR) minR = s.r;
+    });
+    var pts = slots.map(function (s) { return (s.c - minC) + ',' + (s.r - minR); });
+    return Array.from(new Set(pts)).sort().join('|');
+  }
+
+  var SHAPE_LIST = null;
+  function ensureShapes() {
+    if (SHAPE_LIST) return SHAPE_LIST;
+    var groups = new Map();
+    D.COMBOS.forEach(function (c) {
+      var key = comboShapeKey(c.slots);
+      c._shapeKey = key;
+      var g = groups.get(key);
+      if (!g) { g = { key: key, size: c.slots.length, count: 0, rep: c.id }; groups.set(key, g); }
+      g.count++;
+    });
+    SHAPE_LIST = Array.from(groups.values()).sort(function (a, b) {
+      return (a.size - b.size) || (b.count - a.count) || a.rep.localeCompare(b.rep);
+    });
+    return SHAPE_LIST;
+  }
+
+  var shapeTabSize = 3;
+
+  function shapesForTab() {
+    return ensureShapes().filter(function (g) { return g.size === shapeTabSize; });
+  }
+
+  function selectedShapeSizes() {
+    var sizes = new Set();
+    ensureShapes().forEach(function (g) {
+      if (state.indexShapes.has(g.key)) sizes.add(g.size);
+    });
+    return sizes;
+  }
+
+  function syncShapeTabs() {
+    if (!els.ciShapeTabs) return;
+    var selSizes = selectedShapeSizes();
+    var btns = els.ciShapeTabs.querySelectorAll('button[data-size]');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var sz = Number(b.dataset.size);
+      b.classList.toggle('active', sz === shapeTabSize);
+      b.classList.toggle('has-pick', selSizes.has(sz));
+    }
+  }
+
+  function buildShapeGrid() {
+    if (!els.ciShapeGrid) return;
+    var shapes = shapesForTab();
+    els.ciShapeGrid.innerHTML = shapes.map(function (g) {
+      var rep = comboById(g.rep);
+      var icon = rep ? H.shapeSVG(rep.slots, 15) : '';
+      var sel = state.indexShapes.has(g.key) ? ' selected' : '';
+      return '<button type="button" class="ci-shape-btn' + sel + '" data-shape="' + g.key +
+        '" title="' + g.size + '-bee shape · ' + g.count + ' combo' + (g.count === 1 ? '' : 's') + '">' +
+        icon + '</button>';
+    }).join('');
+  }
+
+  function initShapePicker() {
+    ensureShapes();
+    syncShapeTabs();
+    buildShapeGrid();
+  }
+
+  var indexCardsBuilt = false;
+  var indexCardEls = new Map();
+  var ciDetailEl = null;
+  var ciEmptyEl = null;
+  var ciDetailId = null;
+  var indexDomSorted = false;
+
+  function buildIndexCards() {
+    indexCardsBuilt = true;
+    indexCardEls.clear();
+    var html = D.COMBOS.map(function (c) {
+      var allGifted = c.slots.length > 0 && c.slots.every(function (s) { return s.gifted; });
+      var card = '<div class="ci-card" data-combo="' + c.id + '" style="cursor:pointer">';
+      card += '<div class="ci-card-thumb">' + H.previewSVG(c, 16) + '</div>';
+      card += '<div class="ci-card-pills">';
+      card += '<span class="ci-pill ci-pill-count">' + c.slots.length + ' bees</span>';
+      if (allGifted) card += '<span class="ci-pill ci-pill-cond">All gifted</span>';
+      if (c.mutation) card += '<span class="ci-pill ci-pill-mut">' + esc(c.mutation) + '</span>';
+      card += '</div></div>';
+      return card;
+    }).join('');
+    els.ciGrid.innerHTML = html;
+
+    els.ciGrid.querySelectorAll('.ci-card').forEach(function (el) {
+      indexCardEls.set(el.dataset.combo, el);
+    });
+
+    ciEmptyEl = document.createElement('div');
+    ciEmptyEl.className = 'empty-state';
+    ciEmptyEl.style.gridColumn = '1 / -1';
+    ciEmptyEl.style.display = 'none';
+    ciEmptyEl.textContent = 'No combos match your filters.';
+
+    ciDetailEl = document.createElement('div');
+    ciDetailEl.className = 'ci-detail';
+    ciDetailEl.style.gridColumn = '1 / -1';
+    ciDetailEl.style.display = 'none';
+
+    els.ciGrid.appendChild(ciEmptyEl);
+    els.ciGrid.appendChild(ciDetailEl);
+  }
+
+  function updateIndexDetail() {
+    if (!ciDetailEl) return;
+    var id = state.indexExpanded;
+    if (!id && !ciDetailId) return;
+
+    indexCardEls.forEach(function (el) { el.classList.remove('expanded'); });
+
+    var cardEl = id ? indexCardEls.get(id) : null;
+    var combo = id ? comboById(id) : null;
+    var visible = cardEl && cardEl.style.display !== 'none' && combo;
+
+    if (!visible) {
+      ciDetailEl.style.display = 'none';
+      ciDetailEl.innerHTML = '';
+      ciDetailId = null;
+      return;
+    }
+
+    cardEl.classList.add('expanded');
+    if (ciDetailId !== id) {
+      ciDetailEl.innerHTML = comboDetail(combo);
+      ciDetailId = id;
+    }
+    ciDetailEl.style.display = '';
+
+    var visCards = Array.prototype.slice.call(
+      els.ciGrid.querySelectorAll('.ci-card')
+    ).filter(function (el) { return el.style.display !== 'none'; });
+    var idx = visCards.indexOf(cardEl);
+    var anchor = cardEl;
+    if (idx >= 0) {
+      var rowTop = cardEl.offsetTop;
+      var end = idx;
+      while (end + 1 < visCards.length && Math.abs(visCards[end + 1].offsetTop - rowTop) < 2) end++;
+      anchor = visCards[end];
+    }
+    if (anchor.nextElementSibling !== ciDetailEl) anchor.after(ciDetailEl);
+  }
+
+  function renderComboIndex() {
+    if (!state.indexOpen) return;
+    if (!indexCardsBuilt) buildIndexCards();
+
+    var list = ciFiltered();
+    var total = D.COMBOS.length;
+    var filtered = ciIsFiltered();
+    if (els.ciCount) els.ciCount.textContent = filtered ? (list.length + ' of ' + total + ' combos') : (total + ' combos');
+    if (els.ciClear) els.ciClear.hidden = !filtered;
+
+    var visible = new Set(list.map(function (c) { return c.id; }));
+    indexCardEls.forEach(function (el, id) {
+      el.style.display = visible.has(id) ? '' : 'none';
+    });
+
+    if (ciEmptyEl) ciEmptyEl.style.display = list.length ? 'none' : '';
+
+    if (state.indexSort !== 'game') {
+      list.forEach(function (c) {
+        var el = indexCardEls.get(c.id);
+        if (el) els.ciGrid.appendChild(el);
+      });
+      indexDomSorted = true;
+    } else if (indexDomSorted) {
+      D.COMBOS.forEach(function (c) {
+        var el = indexCardEls.get(c.id);
+        if (el) els.ciGrid.appendChild(el);
+      });
+      indexDomSorted = false;
+    }
+
+    updateIndexDetail();
+
+    updateCiCaption();
+  }
+
+  function openComboIndex() {
+    hideComboHover();
+    state.indexOpen = true;
+    if (els.comboIndexOverlay) {
+      els.comboIndexOverlay.classList.add('open');
+      els.comboIndexOverlay.removeAttribute('hidden');
+    }
+    document.body.classList.add('ci-lock');
+    renderCiBeeGrid();
+    renderComboIndex();
+  }
+
+  function closeComboIndex() {
+    hideComboHover();
+    state.indexExpanded = null;
+    state.indexOpen = false;
+    if (els.comboIndexOverlay) {
+      els.comboIndexOverlay.classList.remove('open');
+      els.comboIndexOverlay.setAttribute('hidden', '');
+    }
+    document.body.classList.remove('ci-lock');
+  }
+
+  function ciResetFilters() {
+    state.indexExpanded = null;
+    state.indexQuery = '';
+    state.indexEffects = new Set();
+    state.indexNeeds = 'all';
+    state.indexSize = 'all';
+    state.indexBeeMode = 'all';
+    state.indexPickedBees = new Set();
+    state.indexShapes = new Set();
+    if (els.ciShapeGrid) {
+      var shBtns = els.ciShapeGrid.querySelectorAll('.ci-shape-btn');
+      for (var si = 0; si < shBtns.length; si++) shBtns[si].classList.remove('selected');
+    }
+    if (els.ciBeeGrid) {
+      var beeBtns = els.ciBeeGrid.querySelectorAll('.ci-bee-btn.selected');
+      for (var bi = 0; bi < beeBtns.length; bi++) beeBtns[bi].classList.remove('selected');
+    }
+    syncShapeTabs();
+    if (els.ciSearch) els.ciSearch.value = '';
+    if (els.ciSort) { els.ciSort.value = 'game'; state.indexSort = 'game'; }
+    if (els.ciEffectPills) {
+      var ps = els.ciEffectPills.querySelectorAll('.ci-pill-btn');
+      for (var i = 0; i < ps.length; i++) ps[i].classList.remove('active');
+    }
+    if (els.ciNeedsSeg) {
+      var ns = els.ciNeedsSeg.querySelectorAll('button');
+      for (var j = 0; j < ns.length; j++) ns[j].classList.toggle('active', ns[j].dataset.needs === 'all');
+    }
+    if (els.ciSizeSeg) {
+      var ss = els.ciSizeSeg.querySelectorAll('button');
+      for (var k = 0; k < ss.length; k++) ss[k].classList.toggle('active', ss[k].dataset.size === 'all');
+    }
+    if (els.ciBeeModeSeg) {
+      var bs = els.ciBeeModeSeg.querySelectorAll('button');
+      for (var l = 0; l < bs.length; l++) bs[l].classList.toggle('active', bs[l].dataset.beemode === 'all');
+    }
+    renderComboIndex();
+  }
+
   /* ---------------------------------------------------------------- init */
 
   function cacheElements() {
     [
       'hive', 'hiveWrap', 'hiveHint', 'hiveCounts', 'beeGrid', 'beeCount', 'beeSearch',
       'rarityTabs', 'giftedToggle', 'levelInput', 'slotRange', 'slotValue', 'slotsUp', 'slotsDown', 'eraserBtn', 'giftAllBtn',
-      'levelAllBtn', 'clearBtn', 'comboList', 'comboSearch', 'libraryCount', 'sideTabs',
-      'beeBody', 'statsBody', 'bonusesBody', 'toast', 'ghostLabel', 'saveName', 'saveBtn', 'saveList',
-      'exportBtn', 'freePlaceBtn', 'pngBtn', 'exportMenu', 'exportCounts', 'exportCombos',
+      'levelAllBtn', 'clearBtn', 'comboList', 'comboSearch', 'libraryCount', 'comboIndexBtn', 'sideTabs',
+      'beeBody', 'statsBody', 'bonusesBody', 'countBody', 'combosBody', 'toast', 'ghostLabel', 'saveName', 'saveBtn', 'saveList',
+      'exportBtn', 'freePlaceBtn', 'optionsBtn', 'optionsMenu', 'pngBtn', 'exportMenu', 'exportCounts', 'exportCombos',
       'exportGo', 'exportClose', 'codeMenu', 'codeText', 'codePaste',
       'codeCopy', 'codeImport', 'codePasteBtn', 'codeClose', 'codeStatus',
-      'notice', 'noticeTitle', 'noticeText', 'noticeFaces', 'noticeOk'
+      'notice', 'noticeTitle', 'noticeText', 'noticeFaces', 'noticeOk',
+      'comboIndexOverlay', 'comboIndexBackdrop', 'comboIndexClose', 'ciSearch', 'ciSort', 'ciCount', 'ciClear', 'ciGrid', 'ciBeeGrid', 'ciBeeCaption', 'ciEffectPills', 'ciNeedsSeg', 'ciSizeSeg', 'ciBeeModeSeg', 'ciShapeGrid', 'ciShapeTabs', 'ciShapeClear'
     ].forEach(function (id) { els[id] = $(id); });
   }
 
@@ -2280,6 +3325,204 @@
       if (!tile) return;
       state.expandedCombo = (state.expandedCombo === tile.dataset.combo) ? null : tile.dataset.combo;
       renderComboList();
+    });
+
+    /* hover preview: show boosts + discovery reward without expanding the tile */
+    els.comboList.addEventListener('mouseover', function (e) {
+      var tile = e.target.closest ? e.target.closest('.combo-tile') : null;
+      if (tile) showComboHover(tile);
+      else scheduleHideComboHover();
+    });
+    els.comboList.addEventListener('mouseleave', function (e) {
+      if (hoverEntersPopover(e)) { clearComboHoverTimer(); return; }
+      scheduleHideComboHover();
+    });
+    els.comboList.addEventListener('click', hideComboHover);
+    els.comboList.addEventListener('scroll', hideComboHover, { passive: true });
+    els.comboList.addEventListener('dragstart', hideComboHover);
+    window.addEventListener('resize', hideComboHover);
+
+    /* same hover preview for combo index cards */
+    if (els.ciGrid) {
+      els.ciGrid.addEventListener('mouseover', function (e) {
+        var card = e.target.closest ? e.target.closest('.ci-card') : null;
+        if (card) showComboHover(card);
+        else scheduleHideComboHover();
+      });
+      els.ciGrid.addEventListener('mouseleave', function (e) {
+        if (hoverEntersPopover(e)) { clearComboHoverTimer(); return; }
+        scheduleHideComboHover();
+      });
+      els.ciGrid.addEventListener('click', hideComboHover);
+    }
+    if (els.comboIndexOverlay) {
+      els.comboIndexOverlay.addEventListener('scroll', hideComboHover, true);
+    }
+
+    /* minimize / restore the index filter panel */
+    var ciFiltersToggle = document.getElementById('ciFiltersToggle');
+    var ciFiltersEl = document.querySelector('.ci-filters');
+    if (ciFiltersToggle && ciFiltersEl) {
+      ciFiltersToggle.addEventListener('click', function () {
+        var collapsed = ciFiltersEl.classList.toggle('collapsed');
+        ciFiltersToggle.setAttribute('aria-expanded', String(!collapsed));
+        var txt = ciFiltersToggle.querySelector('.ci-ft-text');
+        if (txt) txt.textContent = collapsed ? 'Show filters' : 'Hide filters';
+        ciFiltersToggle.title = collapsed ? 'Show filters' : 'Minimize filters';
+      });
+    }
+
+    /* options: gifted bee indicator */
+    var GIFT_KEY = 'bss-hive-combos.giftedMode.v1';
+    var savedMode = 'both';
+    try { savedMode = localStorage.getItem(GIFT_KEY) || 'both'; } catch (e) {}
+    if (H.setGiftedMode) H.setGiftedMode(savedMode);
+    var optSelect = document.getElementById('giftedModeSelect');
+    if (optSelect) optSelect.value = savedMode;
+    if (els.optionsBtn && els.optionsMenu) {
+      els.optionsBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        els.optionsMenu.classList.toggle('open');
+      });
+      els.optionsMenu.addEventListener('click', function (e) { e.stopPropagation(); });
+      document.addEventListener('click', function () {
+        els.optionsMenu.classList.remove('open');
+      });
+    }
+    if (optSelect) {
+      optSelect.addEventListener('change', function () {
+        var m = optSelect.value;
+        if (H.setGiftedMode) H.setGiftedMode(m);
+        try { localStorage.setItem(GIFT_KEY, m); } catch (e) {}
+        if (els.optionsMenu) els.optionsMenu.classList.remove('open');
+        if (typeof refresh === 'function') refresh();
+        renderComboList();
+        renderComboIndex();
+      });
+    }
+
+    /* combo index */
+    if (els.comboIndexBtn) els.comboIndexBtn.addEventListener('click', openComboIndex);
+    if (els.comboIndexClose) els.comboIndexClose.addEventListener('click', closeComboIndex);
+    if (els.comboIndexBackdrop) els.comboIndexBackdrop.addEventListener('click', closeComboIndex);
+    if (els.ciSearch) els.ciSearch.addEventListener('input', function () {
+      state.indexQuery = els.ciSearch.value;
+      renderComboIndex();
+    });
+    if (els.ciSort) els.ciSort.addEventListener('change', function () {
+      state.indexSort = els.ciSort.value;
+      renderComboIndex();
+    });
+    if (els.ciEffectPills) els.ciEffectPills.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.ci-pill-btn') : null;
+      if (!btn) return;
+      var eff = btn.dataset.effect;
+      if (state.indexEffects.has(eff)) { state.indexEffects.delete(eff); btn.classList.remove('active'); }
+      else { state.indexEffects.add(eff); btn.classList.add('active'); }
+      renderComboIndex();
+    });
+    if (els.ciNeedsSeg) els.ciNeedsSeg.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-needs]') : null;
+      if (!btn) return;
+      state.indexNeeds = btn.dataset.needs;
+      var all = els.ciNeedsSeg.querySelectorAll('button');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
+      renderComboIndex();
+    });
+    if (els.ciSizeSeg) els.ciSizeSeg.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-size]') : null;
+      if (!btn) return;
+      state.indexSize = btn.dataset.size;
+      var all = els.ciSizeSeg.querySelectorAll('button');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
+      renderComboIndex();
+    });
+    if (els.ciBeeModeSeg) els.ciBeeModeSeg.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-beemode]') : null;
+      if (!btn) return;
+      state.indexBeeMode = btn.dataset.beemode;
+      var all = els.ciBeeModeSeg.querySelectorAll('button');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
+      updateCiCaption();
+      renderComboIndex();
+    });
+    if (els.ciBeeGrid) els.ciBeeGrid.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.ci-bee-btn') : null;
+      if (!btn) return;
+      var name = btn.dataset.bee;
+      if (state.indexPickedBees.has(name)) { state.indexPickedBees.delete(name); btn.classList.remove('selected'); }
+      else { state.indexPickedBees.add(name); btn.classList.add('selected'); }
+      renderComboIndex();
+    });
+
+    initShapePicker();
+    if (els.ciShapeTabs) els.ciShapeTabs.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-size]') : null;
+      if (!btn) return;
+      shapeTabSize = Number(btn.dataset.size);
+      syncShapeTabs();
+      buildShapeGrid();
+    });
+    if (els.ciShapeClear) els.ciShapeClear.addEventListener('click', function () {
+      if (!state.indexShapes.size) return;
+      state.indexShapes = new Set();
+      if (els.ciShapeGrid) {
+        var on = els.ciShapeGrid.querySelectorAll('.ci-shape-btn.selected');
+        for (var i = 0; i < on.length; i++) on[i].classList.remove('selected');
+      }
+      syncShapeTabs();
+      renderComboIndex();
+    });
+    if (els.ciShapeGrid) els.ciShapeGrid.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.ci-shape-btn') : null;
+      if (!btn) return;
+      var key = btn.dataset.shape;
+      if (state.indexShapes.has(key)) { state.indexShapes.delete(key); btn.classList.remove('selected'); }
+      else { state.indexShapes.add(key); btn.classList.add('selected'); }
+      syncShapeTabs();
+      renderComboIndex();
+    });
+    if (els.ciClear) els.ciClear.addEventListener('click', ciResetFilters);
+    if (els.ciGrid) els.ciGrid.addEventListener('click', function (e) {
+      var place = e.target.closest ? e.target.closest('button[data-place]') : null;
+      if (place) {
+        armCombo(place.dataset.place);
+        closeComboIndex();
+        return;
+      }
+      var card = e.target.closest ? e.target.closest('.ci-card') : null;
+      if (card) {
+        var id = card.dataset.combo;
+        var willOpen = state.indexExpanded !== id;
+        state.indexExpanded = willOpen ? id : null;
+        renderComboIndex();
+        if (willOpen) {
+          requestAnimationFrame(function () {
+            setTimeout(function () {
+              var det = els.ciGrid ? els.ciGrid.querySelector('.ci-detail') : null;
+              if (!det) return;
+              var scroller = det.closest('.ci-modal');
+              if (scroller) {
+                var dr = det.getBoundingClientRect();
+                var sr = scroller.getBoundingClientRect();
+                if (dr.top >= sr.top - 4 && dr.bottom <= sr.bottom + 4) return;
+              }
+              det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 70);
+          });
+        }
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.indexOpen) closeComboIndex();
+    });
+
+    var ciResizeT = null;
+    window.addEventListener('resize', function () {
+      if (!state.indexOpen) return;
+      clearTimeout(ciResizeT);
+      ciResizeT = setTimeout(renderComboIndex, 150);
     });
 
     document.addEventListener('dragstart', onDragStart);

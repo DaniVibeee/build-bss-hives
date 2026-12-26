@@ -7,7 +7,7 @@
 <title>Hive Combos - Bee Swarm Simulator Hive Builder</title>
 <meta name="description" content="Plan a Bee Swarm Simulator hive, auto-detect hive combos, and read per-bee stats, mutations and gifted hive bonuses.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/styles.css?v=20261213-12">
+<link rel="stylesheet" href="assets/styles.css?v=20261224-45">
 </head>
 <body>
 
@@ -39,6 +39,22 @@
     <span class="brand-sub">BSS hive builder</span>
   </div>
   <div class="topbar-actions">
+    <div class="hist-group">
+      <button class="btn btn-ghost hist-btn" id="histUndo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+      <button class="btn btn-ghost hist-btn" id="histRedo" type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
+    </div>
+    <div class="opt-wrap">
+      <button class="btn btn-ghost" id="optionsBtn" type="button" title="Display options">Options</button>
+      <div class="opt-menu" id="optionsMenu" role="menu">
+        <label class="opt-label" for="giftedModeSelect">How is a gifted bee shown</label>
+        <select id="giftedModeSelect" class="opt-select">
+          <option value="both">Yellow outline + star</option>
+          <option value="outline">Yellow outline only</option>
+          <option value="star">Star badge only</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-ghost" id="slotSwapperBtn" type="button" title="Swap hive slots and count changes">Slot Swapper</button>
     <button class="btn btn-ghost" id="freePlaceBtn" type="button" aria-pressed="false" title="Place event bees and combo copies without limits">Free place</button>
     <button class="btn btn-ghost" id="exportBtn" type="button" aria-haspopup="dialog">Export / import</button>
     <button class="btn btn-secondary" id="pngBtn" type="button">Download image</button>
@@ -50,7 +66,10 @@
   <aside class="panel panel-combos">
     <div class="panel-head">
       <h2>Hive combos</h2>
-      <span class="count" id="libraryCount"></span>
+      <div class="panel-head-right">
+        <span class="count" id="libraryCount"></span>
+        <button class="btn btn-ghost btn-sm" id="comboIndexBtn" type="button" title="Open combo index">Index</button>
+      </div>
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
@@ -157,11 +176,15 @@
       <button type="button" data-tab="bee" class="active">Bee</button>
       <button type="button" data-tab="stats">Stats</button>
       <button type="button" data-tab="bonuses">Bonuses</button>
+      <button type="button" data-tab="count">Count</button>
+    <button type="button" data-tab="combos">Combos</button>
     </div>
 
     <div class="tab-pane" id="beePane"><div id="beeBody"></div></div>
     <div class="tab-pane" id="statsPane" hidden><div id="statsBody"></div></div>
     <div class="tab-pane" id="bonusesPane" hidden><div id="bonusesBody"></div></div>
+  <div class="tab-pane" id="countPane" hidden><div id="countBody"></div></div>
+    <div class="tab-pane" id="combosPane" hidden><div id="combosBody"></div></div>
   </aside>
 
 </main>
@@ -213,6 +236,13 @@
     </div>
     <p class="code-note">Choose what appears beside the hive. The site address is always added to the image.</p>
     <label class="check export-check"><input type="checkbox" id="exportCounts" checked> Show bee counts</label>
+    <div class="export-sort" id="exportSortRow">
+      <label class="export-sort-label" for="exportSort">Sort order</label>
+      <select id="exportSort" class="export-sort-select">
+        <option value="rarity-asc" selected>Rarity: Basic → Event</option>
+        <option value="rarity-desc">Rarity: Event → Basic</option>
+      </select>
+    </div>
     <label class="check export-check"><input type="checkbox" id="exportCombos" checked> Show active combos</label>
     <div class="export-row">
       <button class="btn btn-primary btn-sm" id="exportGo" type="button">Download</button>
@@ -220,10 +250,123 @@
   </div>
 </div>
 
-<script src="assets/data.js?v=20261213-9"></script>
+<div class="combo-index-overlay" id="comboIndexOverlay" hidden>
+  <div class="ci-backdrop" id="comboIndexBackdrop"></div>
+  <div class="ci-modal" role="dialog" aria-modal="true" aria-labelledby="comboIndexTitle">
+    <div class="ci-header">
+      <h2 id="comboIndexTitle">Combo index</h2>
+      <button type="button" class="icon-btn ci-close" id="comboIndexClose" title="Close">×</button>
+    </div>
+
+    <div class="ci-warning">
+      <span class="ci-warning-icon">i</span>
+      <span>Hive Combos are from the Test Realm. Names, effects and shapes can still change before release to main game</span>
+    </div>
+
+    <div class="ci-filters">
+      <div class="ci-filter-row">
+        <div class="ci-filter-label">Search</div>
+        <div class="ci-filter-body ci-search-row">
+          <div class="search ci-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input class="input" id="ciSearch" type="text" placeholder="Search a combo, effect or bee" autocomplete="off">
+          </div>
+          <select class="input ci-sort" id="ciSort">
+            <option value="game" selected>Sort: Game order</option>
+            <option value="name">Sort: Name</option>
+            <option value="fewest">Sort: Fewest bees</option>
+            <option value="most">Sort: Most bees</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="ci-filter-row">
+        <div class="ci-filter-label">Effect</div>
+        <div class="ci-filter-body ci-pills" id="ciEffectPills">
+          <button type="button" class="ci-pill-btn" data-effect="Pollen">Pollen</button>
+          <button type="button" class="ci-pill-btn" data-effect="Capacity">Capacity</button>
+          <button type="button" class="ci-pill-btn" data-effect="Conversion">Conversion</button>
+          <button type="button" class="ci-pill-btn" data-effect="Nectar">Nectar</button>
+          <button type="button" class="ci-pill-btn" data-effect="Attack">Attack</button>
+          <button type="button" class="ci-pill-btn" data-effect="Stacks &amp; duration">Stacks &amp; duration</button>
+          <button type="button" class="ci-pill-btn" data-effect="Lobs">Lobs</button>
+          <button type="button" class="ci-pill-btn" data-effect="Shooting Stars">Shooting Stars</button>
+          <button type="button" class="ci-pill-btn" data-effect="Other">Other</button>
+        </div>
+      </div>
+
+      <div class="ci-filter-row">
+        <div class="ci-filter-label">Needs</div>
+        <div class="ci-filter-body">
+          <div class="segmented ci-seg" id="ciNeedsSeg">
+            <button type="button" data-needs="all" class="active">All</button>
+            <button type="button" data-needs="any">Any bees</button>
+            <button type="button" data-needs="gifted">Gifted</button>
+            <button type="button" data-needs="mutation">Mutation</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ci-filter-row">
+        <div class="ci-filter-label">Size</div>
+        <div class="ci-filter-body">
+          <div class="segmented ci-seg" id="ciSizeSeg">
+            <button type="button" data-size="all" class="active">All</button>
+            <button type="button" data-size="3">3 bees</button>
+            <button type="button" data-size="4">4 bees</button>
+            <button type="button" data-size="5+">5+ bees</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ci-filter-row">
+        <div class="ci-filter-label">Shape</div>
+        <div class="ci-filter-body">
+          <div class="ci-shape-controls">
+            <div class="segmented ci-seg ci-shape-tabs" id="ciShapeTabs">
+              <button type="button" data-size="3" class="active">3 bees</button>
+              <button type="button" data-size="4">4 bees</button>
+              <button type="button" data-size="5">5 bees</button>
+              <button type="button" data-size="6">6 bees</button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="ciShapeClear">Clear shapes</button>
+          </div>
+          <div class="ci-shape-grid" id="ciShapeGrid"></div>
+        </div>
+      </div>
+
+      <div class="ci-filter-row ci-bees-row">
+        <div class="ci-filter-label">Bees</div>
+        <div class="ci-filter-body">
+          <div class="segmented ci-seg ci-bee-mode" id="ciBeeModeSeg">
+            <button type="button" data-beemode="all" class="active">Has all picked bees</button>
+            <button type="button" data-beemode="only">Only uses picked bees</button>
+          </div>
+          <div class="ci-bee-grid" id="ciBeeGrid"></div>
+          <div class="ci-bee-caption" id="ciBeeCaption">Shows combos that use every bee you pick.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ci-results-bar">
+      <span class="ci-count" id="ciCount">204 combos</span>
+      <span class="ci-results-actions">
+        <button type="button" class="btn btn-ghost btn-sm ci-filters-toggle" id="ciFiltersToggle" aria-expanded="true" title="Minimize filters">
+          <span class="ci-ft-text">Hide filters</span>
+          <svg class="ci-ft-chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm ci-clear" id="ciClear" hidden>× Clear filters</button>
+      </span>
+    </div>
+
+    <div class="ci-grid" id="ciGrid"></div>
+  </div>
+</div>
+
+<script src="assets/data.js?v=20261224-11"></script>
 <script src="assets/stats-data.js?v=20261213-5"></script>
-<script src="assets/hive.js?v=20261213-9"></script>
+<script src="assets/hive.js?v=20261224-23"></script>
 <script src="assets/stats.js?v=20261213-8"></script>
-<script src="assets/app.js?v=20261213-25"></script>
+<script src="assets/app.js?v=20261224-63"></script>
 </body>
 </html>
