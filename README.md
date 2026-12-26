@@ -128,15 +128,6 @@ python -m http.server 8123
 Opening `site/index.html` directly works too, except the PNG export (it needs
 same-origin image loads).
 
-## Deploy to Netlify
-
-`netlify.toml` publishes `site/` and sets a long cache header for `/assets/*`.
-
-1. **Drag and drop:** open <https://app.netlify.com/drop> and drop the `site` folder.
-2. **CLI:** `npm i -g netlify-cli`, then `netlify login` and `netlify deploy --prod`.
-3. **Git:** push the repo and import it in Netlify. Leave the build command empty; the
-   publish directory is `site`.
-
 ## Files
 
 ```
