@@ -2445,6 +2445,7 @@
     reward: '600 11px ' + EXPORT_FONT
   };
   var EXPORT_CARD_W = 300;
+  var EXPORT_BEE_WIDE = 352;
   var EXPORT_CARD_GAP = 16;
   var EXPORT_PANEL_GAP = 16;
   var EXPORT_PAD = 16;
@@ -2553,16 +2554,38 @@
     return { rows: rows, height: Math.max(y - 12 + EXPORT_PAD, 70) };
   }
 
-  function exportBeeLayout(counts) {
-    var y = EXPORT_PAD + 26;
+  function exportBeeLayout(counts, columns, cardW) {
+    columns = columns === 2 ? 2 : 1;
+    cardW = cardW || EXPORT_CARD_W;
+    var innerW = cardW - EXPORT_PAD * 2;
+    var colGap = columns === 2 ? 20 : 0;
+    var colW = columns === 2 ? (innerW - colGap) / 2 : innerW;
+    var y0 = EXPORT_PAD + 26;
+    var rowH = 24;
     var total = 0;
-    var rows = counts.map(function (row) {
+    var rows = counts.map(function (row, i) {
       total += row.count;
-      var item = { name: row.name, count: row.count, y: y };
-      y += 24;
-      return item;
+      var col = i % columns;
+      var vr = Math.floor(i / columns);
+      return {
+        name: row.name,
+        count: row.count,
+        x: EXPORT_PAD + col * (colW + colGap),
+        y: y0 + vr * rowH,
+        colW: colW
+      };
     });
-    return { rows: rows, total: total, height: Math.max(y - 8 + EXPORT_PAD, 70) };
+    var visualRows = columns === 2 ? Math.ceil(counts.length / 2) : counts.length;
+    var yEnd = y0 + visualRows * rowH;
+    var height = Math.max(yEnd - 8 + EXPORT_PAD, 70);
+    return {
+      rows: rows,
+      total: total,
+      height: height,
+      columns: columns,
+      cardW: cardW,
+      colW: colW
+    };
   }
 
   function drawCardShell(ctx, x, y, w, h) {
@@ -2645,26 +2668,28 @@
 
     layout.rows.forEach(function (row) {
       var ry = y + row.y;
+      var rx = x + row.x;
+      var colRight = rx + row.colW;
       var icon = tintedFace(row.name);
       var info = D.BEES[row.name];
       var rarity = (info && D.RARITY_COLORS[info.rarity]) || '#d9dee3';
 
-      roundRect(ctx, x + EXPORT_PAD, ry, 20, 20, 6);
+      roundRect(ctx, rx, ry, 20, 20, 6);
       ctx.fillStyle = rarity;
       ctx.fill();
       ctx.strokeStyle = '#0b0f16';
       ctx.lineWidth = 1;
       ctx.stroke();
-      if (icon) ctx.drawImage(icon, x + EXPORT_PAD + 2, ry + 2, 16, 16);
+      if (icon) ctx.drawImage(icon, rx + 2, ry + 2, 16, 16);
 
       ctx.font = EXPORT_TEXT.name;
       ctx.fillStyle = '#e9f0fc';
-      ctx.fillText(row.name, x + EXPORT_PAD + 28, ry + 14);
+      ctx.fillText(row.name, rx + 28, ry + 14);
 
       ctx.font = EXPORT_TEXT.meta;
       ctx.fillStyle = '#8b9ab3';
       ctx.textAlign = 'right';
-      ctx.fillText('×' + row.count, x + w - EXPORT_PAD, ry + 14);
+      ctx.fillText('×' + row.count, colRight, ry + 14);
       ctx.textAlign = 'left';
     });
   }
@@ -2698,9 +2723,15 @@
 
     var probe = document.createElement('canvas').getContext('2d');
     var comboLayout = groups.length ? exportComboLayout(probe, groups) : null;
-    var beeLayout = counts.length ? exportBeeLayout(counts) : null;
+    var beeLayout = null;
+    if (counts.length) {
+      beeLayout = exportBeeLayout(counts, 1);
+      if (beeLayout.height > b.h) beeLayout = exportBeeLayout(counts, 2, EXPORT_BEE_WIDE);
+    }
+    var comboW = comboLayout ? EXPORT_CARD_W : 0;
+    var beeW = beeLayout ? beeLayout.cardW : 0;
     var cards = (comboLayout ? 1 : 0) + (beeLayout ? 1 : 0);
-    var panelW = cards ? cards * EXPORT_CARD_W + (cards - 1) * EXPORT_CARD_GAP : 0;
+    var panelW = comboW + beeW + (cards > 1 ? EXPORT_CARD_GAP : 0);
     var panelGap = cards ? EXPORT_PANEL_GAP : 0;
     var contentH = Math.max(comboLayout ? comboLayout.height : 0, beeLayout ? beeLayout.height : 0);
 
@@ -2747,11 +2778,11 @@
 
     var cardX = b.x + b.w + panelGap;
     if (comboLayout) {
-      drawComboCard(ctx, cardX, b.y, EXPORT_CARD_W, plateH, comboLayout);
-      cardX += EXPORT_CARD_W + EXPORT_CARD_GAP;
+      drawComboCard(ctx, cardX, b.y, comboW, plateH, comboLayout);
+      cardX += comboW + EXPORT_CARD_GAP;
     }
     if (beeLayout) {
-      drawBeeCard(ctx, cardX, b.y, EXPORT_CARD_W, plateH, beeLayout);
+      drawBeeCard(ctx, cardX, b.y, beeW, plateH, beeLayout);
     }
 
     var footerText = 'build-bss-hives.vercel.app';
