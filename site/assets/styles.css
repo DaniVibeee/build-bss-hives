@@ -843,6 +843,7 @@ input[type="number"] { -moz-appearance: textfield; }
   backdrop-filter: blur(2px);
 }
 .notice[hidden] { display: none; }
+#noticeAction[hidden] { display: none; }
 .notice-card {
   width: min(92vw, 400px);
   background: linear-gradient(180deg, #182133, #101722);

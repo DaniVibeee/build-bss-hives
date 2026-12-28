@@ -96,27 +96,44 @@
     return !!info && info.rarity === 'Event';
   }
 
-  function eventBeePresent(name, exceptKeys) {
+  function findEventBeeKey(name, exceptKeys) {
     var skip = new Set(exceptKeys || []);
-    var found = false;
+    var found = null;
     state.cells.forEach(function (v, k) {
-      if (v.bee === name && !skip.has(k)) found = true;
+      if (!found && v.bee === name && !skip.has(k)) found = k;
     });
     return found;
   }
 
-  function showNotice(title, html, beeNames) {
+  function eventBeePresent(name, exceptKeys) {
+    return findEventBeeKey(name, exceptKeys) !== null;
+  }
+
+  var noticeActionRun = null;
+
+  function showNotice(title, html, beeNames, action) {
     els.noticeTitle.textContent = title;
     els.noticeText.innerHTML = html;
     els.noticeFaces.innerHTML = (beeNames || []).map(function (n) {
       return '<span class="notice-face">' + faceHTML(n) + '</span>';
     }).join('');
+    if (action && action.label) {
+      noticeActionRun = action.run || null;
+      els.noticeAction.textContent = action.label;
+      els.noticeAction.hidden = false;
+    } else {
+      noticeActionRun = null;
+      els.noticeAction.hidden = true;
+      els.noticeAction.textContent = '';
+    }
     els.notice.hidden = false;
     els.noticeOk.focus();
   }
 
   function hideNotice() {
     els.notice.hidden = true;
+    els.noticeAction.hidden = true;
+    noticeActionRun = null;
   }
 
   var effectCache = {};
@@ -721,15 +738,33 @@
     if (!name) return false;
     var k = key(cell.col, cell.up);
 
-    if (!state.freePlace && isEventBee(name) && eventBeePresent(name, [k])) {
-      showNotice('Event bee already placed',
-        '<b>' + esc(name) + '</b> is already in this hive. Event bees can only be placed once, so it was not placed again.',
-        [name]);
-      return false;
+    if (!state.freePlace && isEventBee(name)) {
+      var oldKey = findEventBeeKey(name, [k]);
+      if (oldKey) {
+        showNotice('Event bee already placed',
+          '<b>' + esc(name) + '</b> is already in this hive. Event bees can only be placed once, so it was not placed again.',
+          [name],
+          { label: 'Replace', run: function () { replaceEventBee(name, oldKey, k); } });
+        return false;
+      }
     }
 
     state.cells.set(k, newEntry(name, state.brushGifted, state.brushLevel));
     return true;
+  }
+
+  function replaceEventBee(name, oldKey, targetKey) {
+    var entry = state.cells.get(oldKey);
+    if (!entry || entry.bee !== name || oldKey === targetKey) { hideNotice(); return; }
+    var before = serialize();
+    state.cells.delete(oldKey);
+    state.cells.set(targetKey, entry);
+    if (state.selectedKey === oldKey) state.selectedKey = targetKey;
+    var after = serialize();
+    ghRecordCustom({ before: before, after: after });
+    hideNotice();
+    refresh();
+    toast(name + ' moved to the selected slot.');
   }
 
   function placeBee(cell, beeName) {
@@ -1465,7 +1500,7 @@
     ghUpdate();
   }
   function ghExcluded(t) {
-    return !!(t && t.closest && t.closest('.slot-popup,.slot-confirm,#slotSwapperBtn,#histUndo,#histRedo,.opt-wrap,.opt-menu'));
+    return !!(t && t.closest && t.closest('.slot-popup,.slot-confirm,#slotSwapperBtn,#histUndo,#histRedo,.opt-wrap,.opt-menu,#notice'));
   }
   function ghIsField(t) {
     return !!(t && t.closest && t.closest('input,select,textarea,[contenteditable]'));
@@ -3299,7 +3334,7 @@
       'exportBtn', 'freePlaceBtn', 'optionsBtn', 'optionsMenu', 'pngBtn', 'exportMenu', 'exportCounts', 'exportCombos',
       'exportGo', 'exportClose', 'codeMenu', 'codeText', 'codePaste',
       'codeCopy', 'codeImport', 'codePasteBtn', 'codeClose', 'codeStatus',
-      'notice', 'noticeTitle', 'noticeText', 'noticeFaces', 'noticeOk',
+      'notice', 'noticeTitle', 'noticeText', 'noticeFaces', 'noticeOk', 'noticeAction',
       'comboIndexOverlay', 'comboIndexBackdrop', 'comboIndexClose', 'ciSearch', 'ciSort', 'ciCount', 'ciClear', 'ciGrid', 'ciBeeGrid', 'ciBeeCaption', 'ciEffectPills', 'ciNeedsSeg', 'ciSizeSeg', 'ciBeeModeSeg', 'ciShapeGrid', 'ciShapeTabs', 'ciShapeClear'
     ].forEach(function (id) { els[id] = $(id); });
   }
@@ -3657,6 +3692,10 @@
     });
 
     els.noticeOk.addEventListener('click', hideNotice);
+    els.noticeAction.addEventListener('click', function () {
+      var fn = noticeActionRun;
+      if (fn) fn();
+    });
     els.notice.addEventListener('click', function (e) {
       if (e.target === els.notice) hideNotice();
     });
