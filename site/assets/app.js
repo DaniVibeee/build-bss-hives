@@ -3490,9 +3490,8 @@
     if (!indexCardsBuilt) buildIndexCards();
 
     var list = ciFiltered();
-    var total = D.COMBOS.length;
     var filtered = ciIsFiltered();
-    if (els.ciCount) els.ciCount.textContent = filtered ? (list.length + ' of ' + total + ' combos') : (total + ' combos');
+    if (els.ciCount) els.ciCount.textContent = list.length + (list.length === 1 ? ' combo' : ' combos');
     if (els.ciClear) els.ciClear.hidden = !filtered;
 
     var visible = new Set(list.map(function (c) { return c.id; }));
