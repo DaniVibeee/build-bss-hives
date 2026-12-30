@@ -1,6 +1,10 @@
 # Criteria — New Hive Combos & Discovery Rewards
 
 Last updated: 2026-12-21
+
+> Note (2026-12-30): local combo IDs are now renumbered `HC1`–`HC204` in in-game index (game) order.
+> Older entries below still use the upstream source's original `HC301`–`HC506` codes.
+
 Source of truth: https://hive-combos.netlify.app (redirects to https://hive-combos.mixante.workers.dev/)
 
 Current data: 125 combos (HC301–HC427).

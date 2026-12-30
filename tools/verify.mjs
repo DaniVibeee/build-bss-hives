@@ -45,7 +45,7 @@ for (const combo of D.COMBOS) {
 
 // A combo may only be detected once, even if the pattern is stamped twice.
 {
-  const combo = D.COMBOS.find((c) => c.id === 'HC304');
+  const combo = D.COMBOS.find((c) => c.id === 'HC92');
   const entries = new Map();
   for (const [dc, du] of [[0, 0], [2, 0]]) {
     for (const s of combo.slots) {
@@ -54,19 +54,21 @@ for (const combo of D.COMBOS) {
       entries.set(H.keyOf(col, up), { bee: s.bee, gifted: !!s.gifted });
     }
   }
-  const found = H.detect(entries, 50).filter((f) => f.combo.id === 'HC304');
+  const found = H.detect(entries, 50).filter((f) => f.combo.id === 'HC92');
   if (found.length !== 1) fail(`duplicate combo detected ${found.length} times (expected 1)`);
   else console.log('duplicate pattern yields one combo instance');
 }
 
 // Free place (detect's third argument) reports every non-overlapping copy.
 {
-  const combo = D.COMBOS.find((c) => c.id === 'HC304');
+  const combo = D.COMBOS.find((c) => c.id === 'HC92');
   const pls = H.placementsFor(combo, 50);
   const first = pls[0];
   const firstKeys = new Set(first.cells.map((c) => H.keyOf(c.col, c.up)));
-  const second = pls.find((pl) => pl.cells.every((c) => !firstKeys.has(H.keyOf(c.col, c.up))));
-  if (!second) fail('free place: no second non-overlapping placement for HC304');
+  // Use the opposite corner so the two copies are far apart and no other
+  // equal-size combo can accidentally bridge the combined six cells.
+  const second = pls[pls.length - 1];
+  if (!second || !second.cells.every((c) => !firstKeys.has(H.keyOf(c.col, c.up)))) fail('free place: no second non-overlapping placement for HC92');
   else {
     const entries = new Map();
     for (const pl of [first, second]) {
@@ -77,8 +79,8 @@ for (const combo of D.COMBOS) {
     }
     const single = H.detect(entries, 50).filter((f) => f.combo.id === combo.id);
     const many = H.detect(entries, 50, true).filter((f) => f.combo.id === combo.id);
-    if (single.length !== 1) fail(`free place off: ${single.length} copies of HC304 (expected 1)`);
-    if (many.length !== 2) fail(`free place on: ${many.length} copies of HC304 (expected 2)`);
+    if (single.length !== 1) fail(`free place off: ${single.length} copies of HC92 (expected 1)`);
+    if (many.length !== 2) fail(`free place on: ${many.length} copies of HC92 (expected 2)`);
     else console.log('free place reports every combo copy');
   }
 }
@@ -259,16 +261,16 @@ for (let trial = 0; trial < 200; trial++) {
     });
     return m;
   };
-  const optCombo = D.COMBOS.find((c) => c.id === 'HC301'); // all slots gifted:false
+  const optCombo = D.COMBOS.find((c) => c.id === 'HC1'); // all slots gifted:false
   const optPl = H.placementsFor(optCombo, 50)[0];
-  const optNormal = H.detect(stamp(optCombo, optPl, false), 50).some((f) => f.combo.id === 'HC301');
-  const optGifted = H.detect(stamp(optCombo, optPl, true), 50).some((f) => f.combo.id === 'HC301');
+  const optNormal = H.detect(stamp(optCombo, optPl, false), 50).some((f) => f.combo.id === 'HC1');
+  const optGifted = H.detect(stamp(optCombo, optPl, true), 50).some((f) => f.combo.id === 'HC1');
   if (!optNormal || !optGifted) fail(`optional slots must accept normal and gifted bees (normal=${optNormal}, gifted=${optGifted})`);
 
-  const reqCombo = D.COMBOS.find((c) => c.id === 'HC311'); // all slots gifted:true
+  const reqCombo = D.COMBOS.find((c) => c.id === 'HC40'); // all slots gifted:true
   const reqPl = H.placementsFor(reqCombo, 50)[0];
-  const reqGifted = H.detect(stamp(reqCombo, reqPl, true), 50).some((f) => f.combo.id === 'HC311');
-  const reqNormal = H.detect(stamp(reqCombo, reqPl, false), 50).some((f) => f.combo.id === 'HC311');
+  const reqGifted = H.detect(stamp(reqCombo, reqPl, true), 50).some((f) => f.combo.id === 'HC40');
+  const reqNormal = H.detect(stamp(reqCombo, reqPl, false), 50).some((f) => f.combo.id === 'HC40');
   if (!reqGifted || reqNormal) fail(`star slots must require gifted bees (gifted pass=${reqGifted}, normal detected=${reqNormal})`);
 
   console.log('gifted matching rules verified');

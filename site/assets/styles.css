@@ -981,27 +981,81 @@ input[type="number"] { -moz-appearance: textfield; }
   .slot-control input[type="range"] { width: 92px; }
 }
 
+/* Not enough room for the four-column row: the hive stays on the right and
+   stays in view, while combos, bees and the details panel stack on the left.
+   The left stack grows naturally and the page scrolls; each list keeps its
+   own bounded scroll area so one panel can never run on forever. */
 @media (max-width: 1360px) {
-  .layout { grid-template-columns: 340px 214px minmax(0, 1fr); }
-  .panel-right { grid-column: 1 / -1; height: auto; max-height: none; position: static; }
-  .panel-right .tab-pane { max-height: 58vh; }
-  .panel-right #beePane, .panel-right #statsPane, .panel-right #bonusesPane { min-height: 0; }
+  .layout {
+    grid-template-columns: minmax(0, 1fr) clamp(330px, 32vw, 420px);
+    grid-template-areas:
+      "combos hive"
+      "bees hive"
+      "details hive";
+    gap: 12px;
+  }
+  .panel-combos { grid-area: combos; }
+  .panel-bees { grid-area: bees; }
+  .panel-right { grid-area: details; }
+  .center { grid-area: hive; }
+
+  .panel-combos, .panel-bees, .panel-right {
+    position: static;
+    max-height: none;
+    height: auto;
+  }
+  .panel-combos .combo-grid { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); }
+  .panel-combos .combo-list { max-height: min(55vh, 560px); }
+  .panel-bees .bee-grid { max-height: min(50vh, 500px); grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
+  .panel-right .tab-pane { max-height: min(62vh, 620px); }
+
+  .center {
+    position: sticky;
+    top: 70px;
+    align-self: start;
+    max-height: calc(100vh - 86px);
+    overflow-y: auto;
+    padding-right: 4px;
+    scrollbar-width: thin;
+  }
+  .hive-wrap { min-height: 0; }
+  .hive-wrap svg { height: auto; width: 100%; max-height: clamp(320px, calc(100vh - 280px), 780px); }
+  .toolbar .btn-sm { padding: 5px 8px; font-size: 11.5px; }
+  .slot-control input[type="range"] { width: 96px; }
+
+  .topbar { flex-wrap: wrap; gap: 10px; }
 }
 
-@media (max-width: 1100px) {
-  .layout { grid-template-columns: 280px minmax(0, 1fr); }
-  .panel-combos { grid-column: 1; }
-  .panel-bees { grid-column: 2; }
-  .center { grid-column: 1 / -1; }
-  .panel-right { grid-column: 1 / -1; }
+/* Wrapped top bar is taller, so the pinned hive column sits below it. */
+@media (max-width: 1000px) {
+  .topbar { padding: 10px 14px; gap: 8px; }
+  .topbar-actions { flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+  .center { top: 100px; max-height: calc(100vh - 116px); }
 }
 
+/* Phones: one column with the hive first, menus below. */
 @media (max-width: 760px) {
-  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-areas: "hive" "combos" "bees" "details";
+    padding: 12px;
+    gap: 12px;
+  }
   .panel { position: static; max-height: none; height: auto; }
-  .panel-combos, .panel-bees, .center, .panel-right { grid-column: auto; }
+  .panel-combos { grid-area: combos; }
+  .panel-bees { grid-area: bees; }
+  .panel-right { grid-area: details; }
+  .center {
+    grid-area: hive;
+    position: static;
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+  .panel-combos .combo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .panel-combos .combo-list { max-height: 52vh; }
-  .bee-grid { max-height: 250px; grid-template-columns: repeat(4, 1fr); }
+  .panel-bees .bee-grid { max-height: 250px; grid-template-columns: repeat(4, 1fr); }
+  .panel-right .tab-pane { max-height: 58vh; }
   .bee-tile { padding: 6px 2px 5px; }
   .bee-tile .bee-face { width: 32px; height: 32px; }
   .bee-tile .bee-name { font-size: 9px; }
@@ -1064,32 +1118,6 @@ input[type="number"] { -moz-appearance: textfield; }
   gap: 12px;
 }
 .ci-header h2 { font-size: 18px; font-weight: 800; letter-spacing: -.2px; }
-
-.ci-warning {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 1px solid rgba(255, 176, 0, .45);
-  background: rgba(255, 176, 0, .08);
-  border-radius: 10px;
-  color: #ffd27a;
-  font-size: 12.5px;
-}
-.ci-warning-icon {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 176, 0, .6);
-  color: #ffd27a;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-style: italic;
-  font-weight: 700;
-  font-size: 12px;
-}
 
 .ci-update {
   display: flex;
@@ -1498,7 +1526,6 @@ body.slot-active .hive-card .toolbar .btn { pointer-events: none; opacity: .4; }
   }
   .ci-header { gap: 8px; }
   .ci-header h2 { font-size: 16px; }
-  .ci-warning { padding: 8px 10px; font-size: 11px; }
   .ci-filters { padding: 10px; gap: 8px; }
   .ci-filter-row { gap: 8px; }
   .ci-filter-label { width: 56px; font-size: 10px; flex: none; }

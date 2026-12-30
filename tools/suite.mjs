@@ -63,7 +63,7 @@ const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64')
 const dense = buildDense();
 const denseUrl = BASE + '?dense=1#h=' + b64url({ v: 3, slots: 50, cells: dense.cells });
 
-const hc301 = D.COMBOS.find((c) => c.id === 'HC301');
+const hc301 = D.COMBOS.find((c) => c.id === 'HC1');
 const ai301 = anchorIndex(hc301);
 const denseTarget = H.keyOf(1, 4);
 
@@ -188,6 +188,16 @@ try {
   check(await evaluate('document.querySelectorAll(".bee-tile").length') === 46, '46 bee tiles');
   check(await evaluate('document.querySelectorAll("g.cell").length') === 50, '50 hive cells');
   check(await evaluate('getComputedStyle(document.querySelector(".combo-grid")).gridTemplateColumns.split(" ").length') === 3, 'combo grid is three wide');
+  const gameFirst = ['HC1', 'HC2', 'HC3', 'HC4', 'HC5', 'HC6', 'HC7', 'HC8'];
+  const libOrder = await evaluate('[...document.querySelectorAll(".combo-tile")].slice(0, 8).map(t => t.dataset.combo)');
+  check(JSON.stringify(libOrder) === JSON.stringify(gameFirst), 'library uses in-game combo order' + (JSON.stringify(libOrder) === JSON.stringify(gameFirst) ? '' : ': ' + libOrder.join(',')));
+  await evaluate('document.getElementById("comboIndexBtn").click()');
+  await sleep(200);
+  const idxOrder = await evaluate('[...document.querySelectorAll(".ci-card")].slice(0, 8).map(t => t.dataset.combo)');
+  check(JSON.stringify(idxOrder) === JSON.stringify(gameFirst), 'index Game order matches in-game combo order' + (JSON.stringify(idxOrder) === JSON.stringify(gameFirst) ? '' : ': ' + idxOrder.join(',')));
+  check(await evaluate('document.getElementById("ciSort").value') === 'game', 'index defaults to Game order sort');
+  await evaluate('document.getElementById("comboIndexClose").click()');
+  await sleep(120);
 
   await evaluate('document.querySelector(\'[data-brush-step="1"]\').click()');
   const brushUp = await evaluate('document.getElementById("levelInput").value');
@@ -218,7 +228,7 @@ try {
 
   /* C. stability: deltas match */
   section('C. pointer tracking deltas');
-  const sample = ['HC301', 'HC304', 'HC310', 'HC315', 'HC330', 'HC346', 'HC353', 'HC358', 'HC390', 'HC405', 'HC412', 'HC427'];
+  const sample = ['HC1', 'HC92', 'HC23', 'HC189', 'HC161', 'HC202', 'HC86', 'HC178', 'HC78', 'HC195', 'HC165', 'HC16'];
   let stabilityBad = [];
   for (const id of sample) {
     const combo = D.COMBOS.find((c) => c.id === id);
@@ -245,7 +255,7 @@ try {
   const denseStart = await beeCount();
   let jumpBad = [];
   const denseKeys = ['1:4', '2:5', '3:6', '4:5', '5:8'];
-  for (const id of ['HC301', 'HC304', 'HC310', 'HC315']) {
+  for (const id of ['HC1', 'HC92', 'HC23', 'HC189']) {
     const combo = D.COMBOS.find((c) => c.id === id);
     await armCombo(id);
     for (const k of denseKeys) {
@@ -270,7 +280,7 @@ try {
 
   if (denseTarget) {
     await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))');
-    await armCombo('HC301');
+    await armCombo('HC1');
     const p = await cellCenter(denseTarget);
     await clickAt(p);
     await sleep(250);
@@ -286,7 +296,7 @@ try {
   section('D2. all cells resolve consistently');
   await navigate(BASE + '?cells=1');
   let cellBad = [];
-  for (const id of ['HC301', 'HC304', 'HC315', 'HC346', 'HC405']) {
+  for (const id of ['HC1', 'HC92', 'HC189', 'HC202', 'HC195']) {
     const combo = D.COMBOS.find((c) => c.id === id);
     await armCombo(id);
     for (const cell of grid) {
@@ -307,7 +317,7 @@ try {
   /* D3. drag-and-drop path tracks the pointer too */
   section('D3. drag path');
   let dragBad = [];
-  for (const id of ['HC301', 'HC315', 'HC346']) {
+  for (const id of ['HC1', 'HC189', 'HC202']) {
     const combo = D.COMBOS.find((c) => c.id === id);
     for (const k of ['2:5', '3:6', '4:5']) {
       const p = await cellCenter(k);
@@ -347,7 +357,7 @@ try {
     if (await evaluate('document.querySelectorAll("g.cell").length === 50 && !!document.querySelector(\'g.cell[data-key="1:4"]\')')) break;
     await sleep(150);
   }
-  check(await evaluate('document.querySelectorAll(\'.combo-outline[data-combo="HC301"]\').length === 1'), 'single-drag setup has HC301');
+  check(await evaluate('document.querySelectorAll(\'.combo-outline[data-combo="HC1"]\').length === 1'), 'single-drag setup has HC1');
   const dragFrom = await cellCenter('1:4');
   const dragTo = await cellCenter('3:4');
   await moveTo(dragFrom);
@@ -378,7 +388,7 @@ try {
   await evaluate('document.getElementById("noticeOk").click()');
   await evaluate('document.querySelector(\'.bee-tile[data-bee="Photon"]\').click()');
 
-  await armCombo('HC310');
+  await armCombo('HC23');
   p = await cellCenter('1:8');
   await clickAt(p);
   await sleep(250);
@@ -409,18 +419,18 @@ try {
   await dropBee('Basic', '1:2');
   check(await evaluate('!!document.querySelector(\'g.cell[data-key="1:2"] image[href*="Basic"]\')'), 'normal bee drop still places');
 
-  await armCombo('HC304');
+  await armCombo('HC92');
   p = await cellCenter('3:2');
   await clickAt(p);
   const beforeDup = await beeCount();
-  await armCombo('HC304');
+  await armCombo('HC92');
   p = await cellCenter('5:8');
   await clickAt(p);
   await sleep(200);
   const afterDup = await beeCount();
   check(Number(afterDup) === Number(beforeDup) + 3, 'duplicate combo still places its bees');
   check((await outlineCount()) >= 1, 'duplicate combo keeps a single outline');
-  check((await evaluate('document.querySelectorAll(\'.combo-outline[data-combo="HC304"]\').length')) === 1, 'only one Honey Fountain outline');
+  check((await evaluate('document.querySelectorAll(\'.combo-outline[data-combo="HC92"]\').length')) === 1, 'only one Honey Fountain outline');
 
   /* F. mutation slider */
   section('F. mutation slider');
@@ -575,14 +585,14 @@ try {
   check((await imgCount('Photon')) === 2, 'free place allows a second event bee');
   check(await evaluate('document.getElementById("notice").hidden'), 'free place adds no event bee popup');
 
-  await armCombo('HC304');
+  await armCombo('HC92');
   fp = await cellCenter('3:2');
   await clickAt(fp);
-  await armCombo('HC304');
+  await armCombo('HC92');
   fp = await cellCenter('5:8');
   await clickAt(fp);
   await sleep(200);
-  check(await evaluate('document.querySelectorAll(\'.combo-outline[data-combo="HC304"]\').length') === 2, 'free place counts every combo copy');
+  check(await evaluate('document.querySelectorAll(\'.combo-outline[data-combo="HC92"]\').length') === 2, 'free place counts every combo copy');
 
   const freeHive = {
     v: 3, slots: 50, free: 1,
@@ -707,7 +717,7 @@ try {
   check(Number(await evaluate('window.__exportSize && window.__exportSize.w')) === Math.round(hiveBox.w * 2), 'export without bees keeps the hive-only width');
   check(Number(await evaluate('window.__exportSize && window.__exportSize.h')) === Math.round((hiveBox.h + 26) * 2), 'export footer adds to the image height');
 
-  await armCombo('HC301');
+  await armCombo('HC1');
   await clickAt(await cellCenter('1:4'));
   await sleep(150);
   check((await evaluate('document.querySelectorAll(".combo-outline").length')) >= 1, 'combo detected before exporting');
@@ -837,15 +847,53 @@ try {
   /* Q. discovery rewards */
   section('Q. discovery rewards');
   await navigate(BASE + '?rewards=1');
-  await evaluate('document.querySelector(\'.combo-tile[data-combo="HC428"]\').click()');
+  await evaluate('document.querySelector(\'.combo-tile[data-combo="HC111"]\').click()');
   await sleep(120);
   const rewardDetail = await evaluate('document.querySelector(".combo-detail").textContent');
   check(rewardDetail.includes('Discovery Reward: StarJelly'), 'new combo detail shows its discovery reward');
   check(await evaluate('!!document.querySelector(\'.combo-detail .combo-reward img[src*="assets/icons/rewards/StarJelly.png"]\')'), 'reward icon renders in the combo detail');
-  await evaluate('document.querySelector(\'.combo-tile[data-combo="HC301"]\').click()');
+  await evaluate('document.querySelector(\'.combo-tile[data-combo="HC1"]\').click()');
   await sleep(120);
   const rewardDetail2 = await evaluate('document.querySelector(".combo-detail").textContent');
   check(rewardDetail2.includes('Discovery Reward: Stinger x5'), 'existing combos show their discovery reward too');
+
+  /* R. responsive layout: hive on the right, menus stacked on the left */
+  section('R. responsive layout');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+  await navigate(BASE + '?responsive=1200');
+  const resp = await evaluate(`(() => {
+    const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+    const c = r('.center'), combos = r('.panel-combos'), bees = r('.panel-bees'), right = r('.panel-right');
+    return {
+      rightOfLeft: c.l >= Math.max(combos.r, bees.r, right.r) - 1,
+      stacked: combos.b <= bees.t + 1 && bees.b <= right.t + 1,
+      sticky: getComputedStyle(document.querySelector('.center')).position === 'sticky',
+      overflow: document.documentElement.scrollWidth > innerWidth
+    };
+  })()`);
+  check(resp.rightOfLeft, '1200px: hive column sits to the right of the stacked menus');
+  check(resp.stacked, '1200px: combos, bees and details stack vertically on the left');
+  check(resp.sticky, '1200px: hive column is sticky while the page scrolls');
+  check(!resp.overflow, '1200px: no horizontal overflow');
+  await evaluate('window.scrollTo(0, 600)');
+  await sleep(200);
+  const pinned = await evaluate('(() => { const r = document.querySelector(\'.hive-card\').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight && r.bottom > 0; })()');
+  check(pinned, '1200px: hive stays in view after scrolling down the left stack');
+  await send('Emulation.setDeviceMetricsOverride', { width: 700, height: 900, deviceScaleFactor: 1, mobile: false });
+  await navigate(BASE + '?responsive=700');
+  const phone = await evaluate(`(() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    const c = r('.center'), combos = r('.panel-combos'), right = r('.panel-right');
+    return {
+      hiveOnTop: c.top < combos.top && c.top < right.top,
+      singleCol: Math.abs(c.left - combos.left) < 1 && Math.abs(combos.right - c.right) < 1,
+      overflow: document.documentElement.scrollWidth > innerWidth
+    };
+  })()`);
+  check(phone.hiveOnTop, '700px: hive comes first on a single column');
+  check(phone.singleCol, '700px: everything is in one column');
+  check(!phone.overflow, '700px: no horizontal overflow');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1100, deviceScaleFactor: 1, mobile: false });
 
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   check(bad.length === 0, 'no failed requests' + (bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''));

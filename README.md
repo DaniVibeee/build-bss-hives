@@ -15,7 +15,7 @@ with its full code, data, icons and restore instructions.
 
 Four columns, left to right:
 
-1. **Hive combos** - all 204 combos (HC301-HC506), three per row. Click a tile to open
+1. **Hive combos** - all 204 combos in the in-game index order (game order), three per row. Click a tile to open
    its boosts and Discovery Reward under that row (the rows below move down); drag the
    tile onto the hive, or press Place and tap a cell. Used combos are marked in the grid.
 2. **Bees** - the palette. Rarity tabs, search, gifted toggle, level, drag or tap to
@@ -29,6 +29,11 @@ Four columns, left to right:
    with its effect and Discovery Reward). The two cards sit side by side next to the hive.
    The site address is always added to the image footer.
 4. **Bee / Stats / Bonuses** - the details panel.
+
+When the window is narrower than 1361px, the hive stays pinned on the right while Hive combos,
+Bees and the Bee / Stats / Bonuses panel stack on top of each other in a left column (the page
+scrolls, and each list keeps its own bounded scroll area). At 760px and below, everything falls
+back to a single column with the hive on top.
 
 ## Export / import
 
@@ -177,7 +182,8 @@ browser test for each path. The suite covers click, drop, combo, and share-link/
 ## Credits
 
 Combo layouts, boosts and colours come from
-[hive-combos.netlify.app](https://hive-combos.netlify.app/). Bee stat lines and mutation
+[hive-combos.netlify.app](https://hive-combos.netlify.app/). Local combo codes are renumbered
+HC1-HC204 in in-game index order; the source site uses its own HC301-HC506 codes. Bee stat lines and mutation
 rolls come from [bss-tools.com](https://bss-tools.com/tools/hive-builder), with beequip
 data parked in `addOns/beequips/`.
 Mutation ranges and the stat formulas follow the
