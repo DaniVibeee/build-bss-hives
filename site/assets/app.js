@@ -454,13 +454,40 @@
       (window.matchMedia('(hover: none)').matches || window.matchMedia('(pointer: coarse)').matches));
   }
 
-  function showComboHover(tile) {
+  /* Place the hover card beside the cursor, flipping to the other side and
+     clamping to the viewport so it never goes off screen. */
+  function positionComboHover(x, y, tile) {
+    var el = comboHoverEl;
+    if (!el || el.style.display !== 'block') return;
+    if (typeof x !== 'number' || typeof y !== 'number') {
+      if (!tile) return;
+      var r = tile.getBoundingClientRect();
+      x = r.right;
+      y = r.top;
+    }
+    var w = el.offsetWidth || 300;
+    var h = el.offsetHeight || 120;
+    var pad = 8, off = 16;
+    var left = x + off;
+    if (left + w > window.innerWidth - pad) left = x - w - off;
+    left = Math.max(pad, Math.min(left, window.innerWidth - w - pad));
+    var top = y + off;
+    if (top + h > window.innerHeight - pad) top = y - h - off;
+    top = Math.max(pad, Math.min(top, window.innerHeight - h - pad));
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
+  }
+
+  function showComboHover(tile, x, y) {
     clearComboHoverTimer();
     if (coarsePointer()) return; // touch taps expand the inline detail; no floating hover card
     if (!tile || !tile.dataset || !tile.dataset.combo) { scheduleHideComboHover(); return; }
 
     var id = tile.dataset.combo;
-    if (id === comboHoverId && comboHoverEl && comboHoverEl.style.display === 'block') return;
+    if (id === comboHoverId && comboHoverEl && comboHoverEl.style.display === 'block') {
+      positionComboHover(x, y, tile);
+      return;
+    }
 
     var c = comboById(id);
     if (!c) { hideComboHover(); return; }
@@ -472,19 +499,7 @@
     el.innerHTML = comboHoverHTML(c, present);
     el.style.display = 'block';
     el.style.visibility = 'hidden';
-
-    var r = tile.getBoundingClientRect();
-    var w = el.offsetWidth || 300;
-    var h = el.offsetHeight || 120;
-    var left = r.right + 10;
-    if (left + w > window.innerWidth - 8) {
-      var leftSide = r.left - w - 10;
-      left = leftSide >= 8 ? leftSide : Math.max(8, window.innerWidth - w - 8);
-    }
-    var top = r.top;
-    if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
-    el.style.left = left + 'px';
-    el.style.top = top + 'px';
+    positionComboHover(x, y, tile);
     el.style.visibility = 'visible';
   }
 
@@ -3526,8 +3541,11 @@
     /* hover preview: show boosts + discovery reward without expanding the tile */
     els.comboList.addEventListener('mouseover', function (e) {
       var tile = e.target.closest ? e.target.closest('.combo-tile') : null;
-      if (tile) showComboHover(tile);
+      if (tile) showComboHover(tile, e.clientX, e.clientY);
       else scheduleHideComboHover();
+    });
+    els.comboList.addEventListener('mousemove', function (e) {
+      if (comboHoverEl && comboHoverEl.style.display === 'block') positionComboHover(e.clientX, e.clientY);
     });
     els.comboList.addEventListener('mouseleave', function (e) {
       if (hoverEntersPopover(e)) { clearComboHoverTimer(); return; }
@@ -3542,8 +3560,11 @@
     if (els.ciGrid) {
       els.ciGrid.addEventListener('mouseover', function (e) {
         var card = e.target.closest ? e.target.closest('.ci-card') : null;
-        if (card) showComboHover(card);
+        if (card) showComboHover(card, e.clientX, e.clientY);
         else scheduleHideComboHover();
+      });
+      els.ciGrid.addEventListener('mousemove', function (e) {
+        if (comboHoverEl && comboHoverEl.style.display === 'block') positionComboHover(e.clientX, e.clientY);
       });
       els.ciGrid.addEventListener('mouseleave', function (e) {
         if (hoverEntersPopover(e)) { clearComboHoverTimer(); return; }

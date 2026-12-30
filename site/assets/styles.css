@@ -666,7 +666,7 @@ input[type="number"] { -moz-appearance: textfield; }
   border-left: 4px solid var(--combo-color, #fff);
   border-radius: 12px;
   box-shadow: 0 14px 34px -12px rgba(0, 0, 0, .75);
-  pointer-events: auto;
+  pointer-events: none;
   text-align: left;
 }
 .combo-hover .ch-head { margin-bottom: 6px; }
