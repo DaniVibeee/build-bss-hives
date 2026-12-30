@@ -446,7 +446,7 @@ input[type="number"] { -moz-appearance: textfield; }
   height: min(74vh, 780px);
   width: auto;
   max-width: 100%;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   filter: drop-shadow(0 20px 44px rgba(0, 0, 0, .45));
@@ -1099,7 +1099,7 @@ input[type="number"] { -moz-appearance: textfield; }
   .layout {
     grid-template-columns: 1fr;
     grid-template-areas: "hive" "details" "combos" "bees";
-    padding: 12px;
+    padding: 12px calc(30px + env(safe-area-inset-right, 0px)) 28px calc(12px + env(safe-area-inset-left, 0px));
     gap: 12px;
   }
   .panel { position: static; max-height: none; height: auto; }
@@ -1124,7 +1124,8 @@ input[type="number"] { -moz-appearance: textfield; }
   .hive-wrap svg { display: block; width: 100%; height: auto; max-width: 100%; max-height: none; }
   .help-card { display: none; }
 
-  .topbar { padding: 8px 10px; gap: 8px; flex-wrap: nowrap; align-items: center; }
+  .topbar { padding: 8px calc(10px + env(safe-area-inset-right, 0px)) 8px calc(12px + env(safe-area-inset-left, 0px)); gap: 8px; flex-wrap: nowrap; align-items: center; }
+  .mobile-menu { right: calc(10px + env(safe-area-inset-right, 0px)); }
   .topbar-actions { display: contents; }
   .topbar-actions > *:not(.hist-group) { display: none !important; }
   .brand { order: 1; gap: 7px; min-width: 0; flex: 0 1 auto; }

@@ -1223,6 +1223,14 @@
     }
   }
 
+  /* Touch scrolling over the hive pans the page unless a drag/paint/placement
+     gesture is active. touch-action: pan-y lets the browser start scrolling;
+     once the long-press drag is armed we block the scroll with preventDefault. */
+  function onHiveTouchMove(e) {
+    if (!drag && !paint && !state.armedCombo && !state.brushBee && !state.eraser && !slotCounting()) return;
+    if (e.cancelable) e.preventDefault();
+  }
+
   function onPointerUp(e) {
     if (holdDrag) {
       var h = holdDrag;
@@ -3822,6 +3830,7 @@
     els.hive.addEventListener('pointermove', onPointerMove);
     els.hive.addEventListener('pointerup', onPointerUp);
     els.hive.addEventListener('pointercancel', onPointerUp);
+    els.hive.addEventListener('touchmove', onHiveTouchMove, { passive: false });
     els.hive.addEventListener('contextmenu', function (e) {
       e.preventDefault();
       var cell = cellFromEvent(e);
