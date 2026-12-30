@@ -458,6 +458,7 @@ input[type="number"] { -moz-appearance: textfield; }
 .cell:hover .empty-hex { fill: #42321e; stroke: #7d5c39; }
 .cell.filled .cell-hit { cursor: grab; }
 .cell.filled .cell-hit:active { cursor: grabbing; }
+.cell.press-hold .cell-hit { fill: rgba(139, 92, 246, .22); stroke: #a78bfa; stroke-width: 2.2; stroke-dasharray: 5 4; }
 
 .hive-status {
   display: flex;
@@ -1097,7 +1098,7 @@ input[type="number"] { -moz-appearance: textfield; }
   html, body { overflow-x: clip; }
   .layout {
     grid-template-columns: 1fr;
-    grid-template-areas: "hive" "combos" "bees" "details";
+    grid-template-areas: "hive" "details" "combos" "bees";
     padding: 12px;
     gap: 12px;
   }
@@ -1119,8 +1120,8 @@ input[type="number"] { -moz-appearance: textfield; }
   .bee-tile { padding: 6px 2px 5px; }
   .bee-tile .bee-face { width: 32px; height: 32px; }
   .bee-tile .bee-name { font-size: 9px; }
-  .hive-wrap { min-height: 0; }
-  .hive-wrap svg { height: min(62vh, 560px); width: auto; max-width: 100%; }
+  .hive-wrap { min-height: 0; padding: 0; }
+  .hive-wrap svg { display: block; width: 100%; height: auto; max-width: 100%; max-height: none; }
   .help-card { display: none; }
 
   .topbar { padding: 8px 10px; gap: 8px; flex-wrap: nowrap; align-items: center; }
@@ -1156,10 +1157,7 @@ input[type="number"] { -moz-appearance: textfield; }
   .segmented-tabs button { padding: 7px 8px; }
 }
 
-/* Phone landscape is short; give the hive a little more height. */
-@media (max-width: 1024px) and (max-height: 520px) and (min-width: 761px) {
-  .hive-wrap svg { height: min(72vh, 420px); }
-}
+
 
 /* ---------- combo index overlay ---------- */
 .panel-head-right { display: flex; align-items: center; gap: 8px; }

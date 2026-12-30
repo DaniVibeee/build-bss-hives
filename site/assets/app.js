@@ -947,6 +947,62 @@
     try { els.hive.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   }
 
+  /* Touch: a short tap selects a bee; holding it briefly arms the drag so a
+     finger sliding during a tap does not accidentally move bees.
+     Slot Swapper (any phase) and mouse/pen drags stay instant. */
+  var LONG_PRESS_MS = 450;
+  var LONG_PRESS_SLOP = 8;
+  var holdDrag = null;
+
+  function isTouchPointer(e) {
+    return e.pointerType === 'touch' || (!e.pointerType && coarsePointer());
+  }
+
+  function clearHoldClass() {
+    if (!els.hive) return;
+    var held = els.hive.querySelectorAll('g.cell.press-hold');
+    for (var i = 0; i < held.length; i++) held[i].classList.remove('press-hold');
+  }
+
+  function cancelHiveHold() {
+    if (!holdDrag) return;
+    if (holdDrag.timer) clearTimeout(holdDrag.timer);
+    holdDrag = null;
+    clearHoldClass();
+  }
+
+  function startHiveHold(e, cell) {
+    cancelHiveHold();
+    var k = key(cell.col, cell.up);
+    var h = {
+      pointerId: e.pointerId,
+      key: k,
+      start: cell,
+      startX: e.clientX,
+      startY: e.clientY,
+      activated: false,
+      timer: null
+    };
+    holdDrag = h;
+    var g = els.hive.querySelector('g.cell[data-key="' + k + '"]');
+    if (g) g.classList.add('press-hold');
+    try { els.hive.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    h.timer = setTimeout(function () {
+      h.timer = null;
+      if (holdDrag !== h || !state.cells.has(k)) return;
+      h.activated = true;
+      drag = {
+        key: k,
+        start: cell,
+        startX: h.startX,
+        startY: h.startY,
+        moved: false,
+        dest: null
+      };
+      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) { /* ignore */ } }
+    }, LONG_PRESS_MS);
+  }
+
   function moveHiveDrag(e) {
     if (!drag) return;
     var cell = cellFromEvent(e);
@@ -1124,12 +1180,26 @@
       return;
     }
 
+    if (!SW && isTouchPointer(e)) {
+      startHiveHold(e, cell);
+      return;
+    }
+
     beginHiveDrag(e, cell);
   }
 
   function onPointerMove(e) {
     lastMouse.x = e.clientX;
     lastMouse.y = e.clientY;
+
+    if (holdDrag && !holdDrag.activated) {
+      var hd = Math.abs(e.clientX - holdDrag.startX) + Math.abs(e.clientY - holdDrag.startY);
+      if (hd > LONG_PRESS_SLOP) {
+        cancelHiveHold();
+        try { els.hive.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+      return;
+    }
 
     if (paint) {
       var pc = cellFromEvent(e);
@@ -1154,6 +1224,16 @@
   }
 
   function onPointerUp(e) {
+    if (holdDrag) {
+      var h = holdDrag;
+      if (!h.activated) {
+        cancelHiveHold();
+        try { els.hive.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        if (e.type !== 'pointercancel') handleCellClick(h.start);
+        return;
+      }
+      cancelHiveHold();
+    }
     if (paint) { paint = null; try { els.hive.releasePointerCapture(e.pointerId); } catch (err) {} return; }
     endHiveDrag(e);
   }
