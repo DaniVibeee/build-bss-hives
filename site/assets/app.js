@@ -2188,14 +2188,165 @@
     return true;
   }
 
+  /* Compact hive code (prefix "h1."): bit-packed binary in URL-safe base64.
+     Fixed bee/mutation orders keep old codes readable across releases; append
+     new entries at the end instead of reordering. Unsupported data falls back
+     to the legacy JSON base64 code, which decodeState still accepts. */
+  var CODE_BEE_ORDER = [
+    'Baby', 'Basic', 'Bear', 'Bomber', 'Brave', 'Bubble', 'Bucko', 'Bumble', 'Buoyant', 'Carpenter',
+    'Cobalt', 'Commander', 'Cool', 'Crimson', 'Demo', 'Demon', 'Diamond', 'Digital', 'Exhausted', 'Festive',
+    'Fire', 'Frosty', 'Fuzzy', 'Gummy', 'Hasty', 'Honey', 'Lion', 'Looker', 'Music', 'Ninja',
+    'Photon', 'Precise', 'Puppy', 'Rad', 'Rage', 'Rascal', 'Riley', 'Shocked', 'Shy', 'Spicy',
+    'Stubborn', 'Tabby', 'Tadpole', 'Vector', 'Vicious', 'Windy'
+  ];
+  var CODE_MUT_ORDER = [
+    'ConvRateMul', 'ConvRateAdd', 'AttackMul', 'AttackAdd', 'GatherMul', 'GatherAdd',
+    'Energy', 'InstantConversion', 'Movespeed', 'CriticalChance', 'AbilityRate'
+  ];
+  var CODE_BEE_INDEX = {};
+  CODE_BEE_ORDER.forEach(function (b, i) { CODE_BEE_INDEX[b] = i; });
+  var CODE_MUT_INDEX = {};
+  CODE_MUT_ORDER.forEach(function (m, i) { CODE_MUT_INDEX[m] = i; });
+  var CODE_PREFIX = 'h1.';
+
+  function CodeBits() { this.bytes = []; this.cur = 0; this.n = 0; }
+  CodeBits.prototype.put = function (val, bits) {
+    val = val >>> 0;
+    for (var i = 0; i < bits; i++) {
+      if ((val >>> i) & 1) this.cur |= (1 << this.n);
+      this.n++;
+      if (this.n === 8) { this.bytes.push(this.cur); this.cur = 0; this.n = 0; }
+    }
+  };
+  CodeBits.prototype.finish = function () {
+    if (this.n) { this.bytes.push(this.cur); this.cur = 0; this.n = 0; }
+    return this.bytes;
+  };
+
+  function CodeReader(bytes) { this.bytes = bytes; this.pos = 0; }
+  CodeReader.prototype.get = function (bits) {
+    var v = 0;
+    for (var i = 0; i < bits; i++) {
+      var idx = this.pos >> 3;
+      if (idx >= this.bytes.length) return -1;
+      if ((this.bytes[idx] >>> (this.pos & 7)) & 1) v |= (1 << i);
+      this.pos++;
+    }
+    return v;
+  };
+
+  function bytesToCode(bytes) {
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function codeToBytes(str) {
+    var s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s);
+    var out = [];
+    for (var i = 0; i < bin.length; i++) out.push(bin.charCodeAt(i));
+    return out;
+  }
+
+  function writeCodeBee(bits, bee, gifted, level, mutId, mutVal) {
+    if (!Object.prototype.hasOwnProperty.call(CODE_BEE_INDEX, bee)) return false;
+    bits.put(CODE_BEE_INDEX[bee], 6);
+    bits.put(gifted ? 1 : 0, 1);
+    bits.put(clampLevel(level) - 1, 5);
+    if (mutId) {
+      if (!Object.prototype.hasOwnProperty.call(CODE_MUT_INDEX, mutId)) return false;
+      var scaled = Math.round((Number(mutVal) || 0) * 100);
+      if (!isFinite(scaled) || scaled < 0 || scaled > 16383) return false;
+      bits.put(1, 1);
+      bits.put(CODE_MUT_INDEX[mutId], 4);
+      bits.put(scaled, 14);
+    } else {
+      bits.put(0, 1);
+    }
+    return true;
+  }
+
+  function readCodeBee(rd) {
+    var bi = rd.get(6); if (bi < 0 || bi >= CODE_BEE_ORDER.length) return null;
+    var gifted = rd.get(1); if (gifted < 0) return null;
+    var lv = rd.get(5); if (lv < 0) return null;
+    var hasMut = rd.get(1); if (hasMut < 0) return null;
+    var mutId = null, mutVal = null;
+    if (hasMut) {
+      var mi = rd.get(4); if (mi < 0 || mi >= CODE_MUT_ORDER.length) return null;
+      var scaled = rd.get(14); if (scaled < 0) return null;
+      mutId = CODE_MUT_ORDER[mi];
+      mutVal = scaled / 100;
+    }
+    return { bee: CODE_BEE_ORDER[bi], gifted: gifted === 1, level: lv + 1, mutId: mutId, mutVal: mutVal };
+  }
+
+  function encodeCompact(payload) {
+    if (!payload || !Array.isArray(payload.cells)) return null;
+    var slots = Math.round(Number(payload.slots));
+    if (!isFinite(slots) || slots < 25 || slots > 50) return null;
+    var cells = payload.cells.slice().sort(function (a, b) { return (a[0] - b[0]) || (a[1] - b[1]); });
+    if (cells.length > 50) return null;
+    var bits = new CodeBits();
+    bits.put(slots - 25, 5);
+    bits.put(payload.free ? 1 : 0, 1);
+    bits.put(cells.length, 6);
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i];
+      var col = Number(c[0]), up = Number(c[1]);
+      if (!(col >= 1 && col <= 5) || !(up >= 0 && up <= 31)) return null;
+      bits.put(col - 1, 3);
+      bits.put(up, 5);
+      if (!writeCodeBee(bits, c[2], c[3], c[4], c[5], c[6])) return null;
+      var alt = c[8];
+      if (Array.isArray(alt) && alt.length >= 3) {
+        bits.put(1, 1);
+        if (!writeCodeBee(bits, alt[0], alt[1], alt[2], alt[3], alt[4])) return null;
+      } else {
+        bits.put(0, 1);
+      }
+    }
+    return CODE_PREFIX + bytesToCode(bits.finish());
+  }
+
+  function decodeCompact(body) {
+    var bytes = codeToBytes(body);
+    var rd = new CodeReader(bytes);
+    var sv = rd.get(5); if (sv < 0) return null;
+    var free = rd.get(1); if (free < 0) return null;
+    var count = rd.get(6); if (count < 0 || count > 50) return null;
+    var cells = [];
+    for (var i = 0; i < count; i++) {
+      var col = rd.get(3); if (col < 0) return null;
+      var up = rd.get(5); if (up < 0) return null;
+      var c = readCodeBee(rd); if (!c) return null;
+      var hasAlt = rd.get(1); if (hasAlt < 0) return null;
+      var alt = null;
+      if (hasAlt) {
+        var a = readCodeBee(rd); if (!a) return null;
+        alt = [a.bee, a.gifted ? 1 : 0, a.level, a.mutId, a.mutVal];
+      }
+      cells.push([col + 1, up, c.bee, c.gifted ? 1 : 0, c.level, c.mutId, c.mutVal, null, alt]);
+    }
+    return { v: 3, slots: sv + 25, free: free, cells: cells };
+  }
+
   function encodeState() {
-    var json = JSON.stringify(serialize());
+    var payload = serialize();
+    try {
+      var compact = encodeCompact(payload);
+      if (compact) return compact;
+    } catch (err) { /* fall back to legacy JSON code */ }
+    var json = JSON.stringify(payload);
     return btoa(json).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
   function decodeState(str) {
     try {
-      var s = str.replace(/-/g, '+').replace(/_/g, '/');
+      var s = String(str || '').trim();
+      if (s.indexOf(CODE_PREFIX) === 0) return decodeCompact(s.slice(CODE_PREFIX.length));
+      s = s.replace(/-/g, '+').replace(/_/g, '/');
       while (s.length % 4) s += '=';
       return JSON.parse(atob(s));
     } catch (err) {

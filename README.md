@@ -38,11 +38,12 @@ back to a single column with the hive on top.
 ## Export / import
 
 The header's **Export / import** button opens a small dialog with two boxes. The top box
-holds the hive code: one self-contained string with the hive size, every placed bee's
-cell, level, gifted flag, mutation and alternative, plus the Free place flag. Copy it and
-send it to a friend. Your friend pastes it into the bottom box (Ctrl+V or the Paste
-button), then presses Import to load it; pasting never replaces the hive by itself. Codes
-and old `#h=` share links are interchangeable: the import box accepts either.
+holds the hive code: one self-contained compact string (`h1.…`, bit-packed) with the hive
+size, every placed bee's cell, level, gifted flag, mutation and alternative, plus the Free
+place flag. Copy it and send it to a friend. Your friend pastes it into the bottom box
+(Ctrl+V or the Paste button), then presses Import to load it; pasting never replaces the
+hive by itself. Codes and old `#h=` share links are interchangeable: the import box accepts
+either, including the older longer JSON codes.
 
 ## What the right panel does
 

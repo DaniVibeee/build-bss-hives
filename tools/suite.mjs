@@ -742,7 +742,26 @@ try {
 
   /* N. export / import menu */
   section('N. export / import menu');
-  const decodeB64 = (s) => JSON.parse(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+  const CODE_BEES = ['Baby','Basic','Bear','Bomber','Brave','Bubble','Bucko','Bumble','Buoyant','Carpenter','Cobalt','Commander','Cool','Crimson','Demo','Demon','Diamond','Digital','Exhausted','Festive','Fire','Frosty','Fuzzy','Gummy','Hasty','Honey','Lion','Looker','Music','Ninja','Photon','Precise','Puppy','Rad','Rage','Rascal','Riley','Shocked','Shy','Spicy','Stubborn','Tabby','Tadpole','Vector','Vicious','Windy'];
+  const CODE_MUTS = ['ConvRateMul','ConvRateAdd','AttackMul','AttackAdd','GatherMul','GatherAdd','Energy','InstantConversion','Movespeed','CriticalChance','AbilityRate'];
+  const decodeB64 = (s) => {
+    if (!s.startsWith('h1.')) return JSON.parse(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    const raw = s.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = Buffer.from(raw + '='.repeat((4 - raw.length % 4) % 4), 'base64');
+    let pos = 0;
+    const get = (n) => { let v = 0; for (let i = 0; i < n; i++) { if ((bin[pos >> 3] >> (pos & 7)) & 1) v |= (1 << i); pos++; } return v; };
+    const readBee = () => { const bee = CODE_BEES[get(6)], gifted = get(1), level = get(5) + 1, hm = get(1); let id = null, val = null; if (hm) { id = CODE_MUTS[get(4)]; val = get(14) / 100; } return [bee, gifted, level, id, val]; };
+    const slots = get(5) + 25, free = get(1), count = get(6);
+    const cells = [];
+    for (let i = 0; i < count; i++) {
+      const col = get(3) + 1, up = get(5);
+      const [bee, gifted, level, id, val] = readBee();
+      let alt = null;
+      if (get(1)) { const [ab, ag, al, aid, av] = readBee(); alt = [ab, ag, al, aid, av]; }
+      cells.push([col, up, bee, gifted, level, id, val, null, alt]);
+    }
+    return { v: 3, slots, free, cells };
+  };
   const radHive = {
     v: 3, slots: 50, free: 0,
     cells: [[1, 2, 'Rad', 1, 7, 'GatherMul', 1.2, null, ['Basic', 1, 5]]]
@@ -752,11 +771,18 @@ try {
   await sleep(120);
   check(await evaluate('!document.getElementById("codeMenu").hidden'), 'export menu opens');
   const hiveCode = await evaluate('document.getElementById("codeText").value');
-  check(typeof hiveCode === 'string' && hiveCode.length > 20, 'menu shows a hive code');
+  check(typeof hiveCode === 'string' && hiveCode.length > 10, 'menu shows a hive code');
+  check(hiveCode.startsWith('h1.') && hiveCode.length < b64url(radHive).length, 'export code uses the shorter compact format');
   check(await evaluate('document.getElementById("codeText").readOnly'), 'the export code is read only');
   let exported = null;
   try { exported = decodeB64(hiveCode); } catch (e) { exported = null; }
-  check(exported && Array.isArray(exported.cells) && exported.cells.length === 1 && exported.cells[0][2] === 'Rad', 'the code holds the whole hive');
+  const ec = exported && Array.isArray(exported.cells) ? exported.cells[0] : null;
+  check(ec && exported.cells.length === 1 && ec[2] === 'Rad' && ec[3] === 1 && ec[4] === 7 && ec[5] === 'GatherMul' && Math.abs(ec[6] - 1.2) < 1e-9 && ec[8] && ec[8][0] === 'Basic', 'the compact code holds the whole hive');
+  await evaluate(`(() => { const el = document.getElementById('codePaste'); el.value = ${JSON.stringify(hiveCode)}; el.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('codeImport').click(); })()`);
+  await sleep(250);
+  check(await evaluate('document.getElementById("codeMenu").hidden && !!document.querySelector(\'g.cell[data-key="1:2"] image[href*="Rad"]\')'), 'the exported compact code imports back');
+  await evaluate('document.getElementById("exportBtn").click()');
+  await sleep(120);
 
   const lionCode = b64url({ v: 3, slots: 50, free: 0, cells: [[5, 2, 'Lion', 0, 3, null, null, null, null]] });
   await evaluate(`(() => { const el = document.getElementById('codePaste'); el.value = ${JSON.stringify(lionCode)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -772,7 +798,7 @@ try {
   await evaluate('document.getElementById("exportBtn").click()');
   await sleep(120);
   const lionExported = decodeB64(await evaluate('document.getElementById("codeText").value'));
-  check(lionExported.cells.length === 1 && lionExported.cells[0][2] === 'Lion', 'reopening exports the imported hive');
+  check(lionExported.cells.length === 1 && lionExported.cells[0][2] === 'Lion' && lionExported.cells[0][4] === 3, 'reopening exports the imported hive (old code still accepted)');
   await evaluate(`(() => { const el = document.getElementById('codePaste'); el.value = ${JSON.stringify(b64url(radHive))}; document.getElementById('codeImport').click(); })()`);
   await sleep(250);
   check(await evaluate('document.getElementById("codeMenu").hidden'), 'the Import button closes the menu');
