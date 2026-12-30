@@ -1500,7 +1500,7 @@
     ghUpdate();
   }
   function ghExcluded(t) {
-    return !!(t && t.closest && t.closest('.slot-popup,.slot-confirm,#slotSwapperBtn,#histUndo,#histRedo,.opt-wrap,.opt-menu,#notice'));
+    return !!(t && t.closest && t.closest('.slot-popup,.slot-confirm,#slotSwapperBtn,#histUndo,#histRedo,.opt-wrap,.opt-menu,#notice,#mobileMenu,#mobileMenuBtn,#mobileMenuBackdrop,#helpMenu'));
   }
   function ghIsField(t) {
     return !!(t && t.closest && t.closest('input,select,textarea,[contenteditable]'));
@@ -2101,9 +2101,15 @@
   }
 
   function updateFreePlace() {
-    if (!els.freePlaceBtn) return;
-    els.freePlaceBtn.classList.toggle('active', state.freePlace);
-    els.freePlaceBtn.setAttribute('aria-pressed', String(state.freePlace));
+    if (els.freePlaceBtn) {
+      els.freePlaceBtn.classList.toggle('active', state.freePlace);
+      els.freePlaceBtn.setAttribute('aria-pressed', String(state.freePlace));
+    }
+    if (els.mmFreePlace) {
+      els.mmFreePlace.classList.toggle('active', state.freePlace);
+      els.mmFreePlace.setAttribute('aria-pressed', String(state.freePlace));
+    }
+    if (els.mmFreePlaceState) els.mmFreePlaceState.textContent = state.freePlace ? 'On' : 'Off';
   }
 
   function toggleFreePlace() {
@@ -3335,7 +3341,10 @@
       'exportGo', 'exportClose', 'codeMenu', 'codeText', 'codePaste',
       'codeCopy', 'codeImport', 'codePasteBtn', 'codeClose', 'codeStatus',
       'notice', 'noticeTitle', 'noticeText', 'noticeFaces', 'noticeOk', 'noticeAction',
-      'comboIndexOverlay', 'comboIndexBackdrop', 'comboIndexClose', 'ciSearch', 'ciSort', 'ciCount', 'ciClear', 'ciGrid', 'ciBeeGrid', 'ciBeeCaption', 'ciEffectPills', 'ciNeedsSeg', 'ciSizeSeg', 'ciBeeModeSeg', 'ciShapeGrid', 'ciShapeTabs', 'ciShapeClear'
+      'comboIndexOverlay', 'comboIndexBackdrop', 'comboIndexClose', 'ciSearch', 'ciSort', 'ciCount', 'ciClear', 'ciGrid', 'ciBeeGrid', 'ciBeeCaption', 'ciEffectPills', 'ciNeedsSeg', 'ciSizeSeg', 'ciBeeModeSeg', 'ciShapeGrid', 'ciShapeTabs', 'ciShapeClear',
+      'mobileMenuBtn', 'mobileMenu', 'mobileMenuBackdrop', 'mobileMenuClose', 'giftedModeSelectMobile',
+      'mmSlotSwapper', 'mmFreePlace', 'mmFreePlaceState', 'mmExport', 'mmDownload', 'mmHelp',
+      'helpMenu', 'helpBody', 'helpClose'
     ].forEach(function (id) { els[id] = $(id); });
   }
 
@@ -3477,7 +3486,19 @@
     try { savedMode = localStorage.getItem(GIFT_KEY) || 'both'; } catch (e) {}
     if (H.setGiftedMode) H.setGiftedMode(savedMode);
     var optSelect = document.getElementById('giftedModeSelect');
+    var optSelectMobile = els.giftedModeSelectMobile;
     if (optSelect) optSelect.value = savedMode;
+    if (optSelectMobile) optSelectMobile.value = savedMode;
+    function applyGiftedMode(m) {
+      if (H.setGiftedMode) H.setGiftedMode(m);
+      try { localStorage.setItem(GIFT_KEY, m); } catch (e) {}
+      if (els.optionsMenu) els.optionsMenu.classList.remove('open');
+      if (optSelect && optSelect.value !== m) optSelect.value = m;
+      if (optSelectMobile && optSelectMobile.value !== m) optSelectMobile.value = m;
+      if (typeof refresh === 'function') refresh();
+      renderComboList();
+      renderComboIndex();
+    }
     if (els.optionsBtn && els.optionsMenu) {
       els.optionsBtn.addEventListener('click', function (e) {
         e.stopPropagation();
@@ -3489,15 +3510,88 @@
       });
     }
     if (optSelect) {
-      optSelect.addEventListener('change', function () {
-        var m = optSelect.value;
-        if (H.setGiftedMode) H.setGiftedMode(m);
-        try { localStorage.setItem(GIFT_KEY, m); } catch (e) {}
-        if (els.optionsMenu) els.optionsMenu.classList.remove('open');
-        if (typeof refresh === 'function') refresh();
-        renderComboList();
-        renderComboIndex();
+      optSelect.addEventListener('change', function () { applyGiftedMode(optSelect.value); });
+    }
+
+    /* mobile three-line menu + help popup */
+    var MOBILE_MENU_MQ = '(max-width: 760px), (max-width: 1024px) and (max-height: 520px)';
+    function setMobileMenu(open) {
+      if (!els.mobileMenu || !els.mobileMenuBtn || !els.mobileMenuBackdrop) return;
+      els.mobileMenu.hidden = !open;
+      els.mobileMenuBackdrop.hidden = !open;
+      els.mobileMenuBtn.setAttribute('aria-expanded', String(open));
+      els.mobileMenuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+      els.mobileMenuBtn.classList.toggle('active', open);
+    }
+    function closeMobileMenu() { setMobileMenu(false); }
+    if (els.mobileMenuBtn) {
+      els.mobileMenuBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setMobileMenu(els.mobileMenu.hidden);
       });
+    }
+    if (els.mobileMenuClose) els.mobileMenuClose.addEventListener('click', closeMobileMenu);
+    if (els.mobileMenuBackdrop) els.mobileMenuBackdrop.addEventListener('click', closeMobileMenu);
+    if (optSelectMobile) {
+      optSelectMobile.addEventListener('change', function () {
+        applyGiftedMode(optSelectMobile.value);
+        closeMobileMenu();
+      });
+    }
+    if (els.mmSlotSwapper) {
+      els.mmSlotSwapper.addEventListener('click', function () {
+        closeMobileMenu();
+        if (SW) slotOpenNewSessionConfirm(); else slotStart();
+      });
+    }
+    if (els.mmFreePlace) {
+      els.mmFreePlace.addEventListener('click', function () {
+        toggleFreePlace();
+        closeMobileMenu();
+      });
+    }
+    if (els.mmExport) {
+      els.mmExport.addEventListener('click', function () {
+        closeMobileMenu();
+        openCodeMenu();
+      });
+    }
+    if (els.mmDownload) {
+      els.mmDownload.addEventListener('click', function () {
+        closeMobileMenu();
+        openExportMenu();
+      });
+    }
+
+    /* help instructions live in the desktop details card and in the mobile menu popup */
+    var helpSource = document.querySelector('.help-card ul');
+    if (helpSource && els.helpBody) els.helpBody.innerHTML = helpSource.innerHTML;
+    function setHelpMenu(open) {
+      if (!els.helpMenu) return;
+      els.helpMenu.hidden = !open;
+    }
+    if (els.mmHelp) {
+      els.mmHelp.addEventListener('click', function () {
+        closeMobileMenu();
+        setHelpMenu(true);
+      });
+    }
+    if (els.helpClose) els.helpClose.addEventListener('click', function () { setHelpMenu(false); });
+    if (els.helpMenu) {
+      els.helpMenu.addEventListener('click', function (e) {
+        if (e.target === els.helpMenu) setHelpMenu(false);
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (els.helpMenu && !els.helpMenu.hidden) { setHelpMenu(false); return; }
+      if (els.mobileMenu && !els.mobileMenu.hidden) closeMobileMenu();
+    });
+    if (window.matchMedia) {
+      var mobileMenuMq = window.matchMedia(MOBILE_MENU_MQ);
+      var onMobileMenuMq = function () { if (!mobileMenuMq.matches) closeMobileMenu(); };
+      if (mobileMenuMq.addEventListener) mobileMenuMq.addEventListener('change', onMobileMenuMq);
+      else if (mobileMenuMq.addListener) mobileMenuMq.addListener(onMobileMenuMq);
     }
 
     /* combo index */

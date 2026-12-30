@@ -7,7 +7,7 @@
 <title>Hive Combos - Bee Swarm Simulator Hive Builder</title>
 <meta name="description" content="Plan a Bee Swarm Simulator hive, auto-detect hive combos, and read per-bee stats, mutations and gifted hive bonuses.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/styles.css?v=20261230-2">
+<link rel="stylesheet" href="assets/styles.css?v=20261230-3">
 </head>
 <body>
 
@@ -59,7 +59,33 @@
     <button class="btn btn-ghost" id="exportBtn" type="button" aria-haspopup="dialog">Export / import</button>
     <button class="btn btn-secondary" id="pngBtn" type="button">Download image</button>
   </div>
+  <button class="menu-toggle" id="mobileMenuBtn" type="button" aria-label="Open menu" aria-haspopup="true" aria-expanded="false" aria-controls="mobileMenu">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
 </header>
+
+<div class="mobile-menu-backdrop" id="mobileMenuBackdrop" hidden></div>
+<nav class="mobile-menu" id="mobileMenu" aria-label="Site menu" hidden>
+  <div class="mobile-menu-head">
+    <span class="mobile-menu-title">Menu</span>
+    <button class="icon-btn" id="mobileMenuClose" type="button" aria-label="Close menu">×</button>
+  </div>
+  <div class="mm-options">
+    <label class="opt-label" for="giftedModeSelectMobile">How is a gifted bee shown</label>
+    <select id="giftedModeSelectMobile" class="opt-select">
+      <option value="both">Yellow outline + star</option>
+      <option value="outline">Yellow outline only</option>
+      <option value="star">Star badge only</option>
+    </select>
+  </div>
+  <div class="mm-divider"></div>
+  <button class="mm-item" id="mmSlotSwapper" type="button">Slot Swapper</button>
+  <button class="mm-item" id="mmFreePlace" type="button" aria-pressed="false">Free place <span class="mm-state" id="mmFreePlaceState">Off</span></button>
+  <button class="mm-item" id="mmExport" type="button">Export / import</button>
+  <button class="mm-item mm-primary" id="mmDownload" type="button">Download image</button>
+  <div class="mm-divider"></div>
+  <button class="mm-item" id="mmHelp" type="button">How combos work</button>
+</nav>
 
 <main class="layout">
 
@@ -229,6 +255,16 @@
   </div>
 </div>
 
+<div class="code-menu" id="helpMenu" hidden>
+  <div class="code-card help-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="code-head">
+      <h2 id="helpTitle">How combos work here</h2>
+      <button type="button" class="icon-btn" id="helpClose" title="Close">×</button>
+    </div>
+    <div class="help-body" id="helpBody"></div>
+  </div>
+</div>
+
 <div class="code-menu" id="exportMenu" hidden>
   <div class="code-card" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
     <div class="code-head">
@@ -363,6 +399,6 @@
 <script src="assets/stats-data.js?v=20261213-5"></script>
 <script src="assets/hive.js?v=20261224-23"></script>
 <script src="assets/stats.js?v=20261213-8"></script>
-<script src="assets/app.js?v=20261224-67"></script>
+<script src="assets/app.js?v=20261230-1"></script>
 </body>
 </html>

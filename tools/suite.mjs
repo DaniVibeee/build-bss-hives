@@ -893,6 +893,43 @@ try {
   check(phone.hiveOnTop, '700px: hive comes first on a single column');
   check(phone.singleCol, '700px: everything is in one column');
   check(!phone.overflow, '700px: no horizontal overflow');
+  const mobHead = await evaluate(`(() => {
+    const vis = (s) => { const el = document.querySelector(s); if (!el) return false; const r = el.getBoundingClientRect(); return getComputedStyle(el).display !== 'none' && r.width > 0 && r.height > 0; };
+    const b = document.querySelector('#mobileMenuBtn').getBoundingClientRect();
+    return { menuBtn: vis('#mobileMenuBtn'), right: innerWidth - b.right < 24, optionsHidden: !vis('#optionsBtn'), pngHidden: !vis('#pngBtn'), helpHidden: !vis('.help-card') };
+  })()`);
+  check(mobHead.menuBtn && mobHead.right, '700px: three-line menu button sits at the top right');
+  check(mobHead.optionsHidden && mobHead.pngHidden, '700px: header action buttons moved into the menu');
+  check(mobHead.helpHidden, '700px: How combos work card moved out of the page into the menu');
+  await evaluate('document.getElementById("mobileMenuBtn").click()');
+  await sleep(120);
+  const mobMenu = await evaluate(`(() => {
+    const el = document.getElementById('mobileMenu');
+    return { open: !el.hidden && getComputedStyle(el).display !== 'none', items: [...el.querySelectorAll('.mm-item')].map(b => b.textContent.trim()) };
+  })()`);
+  check(mobMenu.open && mobMenu.items.some(t => t.includes('Slot Swapper')) && mobMenu.items.some(t => t.includes('Download image')), 'mobile menu holds Slot Swapper / Free place / Export / Download / help');
+  await evaluate('document.getElementById("mmHelp").click()');
+  await sleep(150);
+  const mobHelp = await evaluate(`(() => { const m = document.getElementById('helpMenu'); return { open: !m.hidden && getComputedStyle(m).display !== 'none', items: document.querySelectorAll('#helpBody li').length, menuClosed: document.getElementById('mobileMenu').hidden }; })()`);
+  check(mobHelp.open && mobHelp.menuClosed && mobHelp.items === 14, 'mobile How combos work opens a popup with the instructions');
+  await evaluate('document.getElementById("helpClose").click()');
+  await sleep(80);
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
+  await navigate(BASE + '?responsive=844');
+  const land = await evaluate(`(() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    const c = r('.center'), combos = r('.panel-combos');
+    const mb = document.querySelector('#mobileMenuBtn');
+    const mr = mb.getBoundingClientRect();
+    return {
+      singleCol: Math.abs(c.left - combos.left) < 1 && Math.abs(c.right - combos.right) < 1,
+      hiveOnTop: c.top < combos.top,
+      menuBtn: getComputedStyle(mb).display !== 'none' && mr.width > 0 && innerWidth - mr.right < 24,
+      overflow: document.documentElement.scrollWidth > innerWidth
+    };
+  })()`);
+  check(land.singleCol && land.hiveOnTop && !land.overflow, '844x390 phone landscape keeps the mobile single-column layout');
+  check(land.menuBtn, '844x390 phone landscape keeps the three-line menu');
   await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1100, deviceScaleFactor: 1, mobile: false });
 
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
